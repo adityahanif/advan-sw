@@ -272,7 +272,7 @@ browser. Gambar dan file `.bin` bisa. App mencoba fetch langsung; untuk `.zip`
 app langsung memakai proxy bila proxy diisi, dan untuk request lain yang
 diblokir app mencoba ulang lewat proxy.
 
-Isi kolom **Proxy CORS** di Pengaturan katalog dengan salah satu di bawah ini.
+Isi kolom **CORS proxy** di **Catalog settings** dengan salah satu di bawah ini.
 
 ### 6.1 Proxy Node (tanpa dependensi)
 
@@ -282,8 +282,8 @@ Versi siap pakai ada di **`proxy.mjs`**. Jalankan dari folder proyek:
 node proxy.mjs
 ```
 
-Lalu isi `http://localhost:8787` di Pengaturan katalog (kolom ini sudah terisi
-default; klik **Terapkan**). Cek proxy hidup dengan membuka
+Lalu isi `http://localhost:8787` di **Catalog settings** (kolom ini sudah terisi
+default; klik **Apply**). Cek proxy hidup dengan membuka
 `http://localhost:8787/health`.
 
 Kode lengkapnya juga disalin di bawah untuk referensi.
@@ -481,8 +481,8 @@ daftar terpasang sudah diambil dari `0xA6`.
 - Slot unduhan dianggap tanpa face AI (+1). Jam dengan face AI memakai +2.
 - Web Bluetooth tidak bisa membaca/menyetel MTU. Ukuran tulisan BLE dibuat
   manual (default 244 byte, sama dengan aplikasi resmi; dengan 20 byte jam SE1
-  membatalkan upload di tengah karena terlalu lambat). Bila muncul "Chunk gagal",
-  turunkan di UI.
+  membatalkan upload di tengah karena terlalu lambat). Bila muncul "Chunk failed",
+  turunkan **BLE write** di UI.
 - V1 (firmware lama): sinkronisasi waktu dan ganti face tetap jalan, tetapi
   upload file belum didukung (pembungkusan chunk V1 belum diverifikasi).
 - Hisilicon belum diimplementasikan.
@@ -503,15 +503,16 @@ daftar terpasang sudah diambil dari `0xA6`.
 1. Buka `index.html` di Chrome/Edge desktop (atau Chrome Android).
    Jika Web Bluetooth tidak muncul dari `file://`, sajikan lewat localhost.
 2. Klik **Connect**, pilih jam (nama biasanya berawalan `SW`).
-3. Waktu dikirim otomatis; tombol **Sinkronkan waktu** untuk mengulang.
-4. Kartu **Face bawaan** menampilkan tampilan #1…#N (dari `0x84`, atau dari
-   tabel config resmi bila `0x84` kosong); klik **Pakai**. Tombol
-   **Pakai face unduhan** pindah ke slot unduhan.
-5. Tab **Katalog** memuat tag + face. Bila muncul pesan CORS, jalankan
-   `node proxy.mjs`, pastikan kolom **Proxy CORS** berisi
-   `http://localhost:8787`, lalu klik **Terapkan**.
-6. Tab **Upload** menerima `.bin` (generic/JieLi) atau `.zip` (Sifli).
-7. Panel **Log paket** menampilkan hex TX/RX; tombol **Salin** untuk laporan.
+3. Waktu dikirim otomatis; tombol **Sync time** untuk mengulang.
+4. Kartu **Built-in faces** menampilkan tampilan #1…#N (dari `0x84`, atau dari
+   tabel config resmi bila `0x84` kosong); klik pratinjaunya untuk memakai. Tombol
+   **Use downloaded face** pindah ke slot unduhan.
+5. Kartu **Watch face catalog** memuat tag + face. Bila muncul pesan CORS, jalankan
+   `node proxy.mjs`, pastikan kolom **CORS proxy** berisi
+   `http://localhost:8787`, lalu klik **Apply**.
+6. **Manual file upload** menerima `.bin` (generic/JieLi) atau `.zip` (Sifli).
+7. **Packet log** (terlipat) menampilkan hex TX/RX; tombol **Copy** untuk laporan.
+   **Manual file upload** juga terlipat; progresnya tetap tampil saat terlipat.
 
 Tidak ada data akun yang dikirim. Satu-satunya header tambahan adalah
 `Accept-Language`, dan hanya endpoint `/faces/*` yang dipanggil.

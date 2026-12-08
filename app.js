@@ -84,7 +84,7 @@
     rxBuf: new Uint8Array(0), waiters: [],
     transfer: null, sifli: null, lastSync: null,
     catalog: null, catPage: 1, catSizes: {},
-    installFaceId: null,
+    installFaceId: null, installPreview: '',
   };
 
   // ---------------------------------------------------------------- log
@@ -201,7 +201,7 @@
   }
 
   async function sendNow(cmd, payload) {
-    if (!st.ch.FEE2) throw new Error('FEE2 belum siap.');
+    if (!st.ch.FEE2) throw new Error('FEE2 not ready.');
     var frame = buildFrame(cmd, payload);
     log('TX ' + hex(frame, 96), 'tx');
     var ch = st.ch.FEE2;
@@ -235,20 +235,20 @@
       st.chipId = p[5];
       st.feature = p.length > 7 ? (p[6] | (p[7] << 8)) : (p[6] || 0);
       renderDevice();
-      log('Info perangkat: ' + st.firmwareType + ' · platform ' + st.platform +
-        ' (' + (PLATFORM[st.platform] || 'tidak dikenal') + ') · chip ' + st.chipId +
-        ' · fitur 0x' + st.feature.toString(16), 'info');
+      log('Device info: ' + st.firmwareType + ' · platform ' + st.platform +
+        ' (' + (PLATFORM[st.platform] || 'unknown') + ') · chip ' + st.chipId +
+        ' · features 0x' + st.feature.toString(16), 'info');
     } else if (p[0] === 1) {
       if (p.length < 3) return;
       st.devicePacketLen = u16le(p, 1);
-      log('Panjang chunk perangkat (0xBA/1): ' + st.devicePacketLen, 'info');
+      log('Device chunk length (0xBA/1): ' + st.devicePacketLen, 'info');
       // gm8 (JieLi) memakai nilai ini bila jam mengirimnya setelah start 116.
       // Batas ikut 8192→65536: SE1 (JL7012F6) menjawab 0x2800 = 10240 byte;
       // jika diabaikan, jam menunggu chunk 10240 yang tak pernah penuh → "Memuat" bertahan.
       var t = st.transfer;
       if (t && t.sent === 0 && st.devicePacketLen >= 20 && st.devicePacketLen <= 65536) {
         t.chunk = st.devicePacketLen;
-        log('Chunk upload disesuaikan ke ' + t.chunk + ' byte.', 'info');
+        log('Upload chunk adjusted to ' + t.chunk + ' bytes.', 'info');
       }
     } else if (p[0] === 2) {
       if (p.length < 3) return;
@@ -268,14 +268,14 @@
         thumbW: u16le(p, 7), thumbH: u16le(p, 9)
       };
       renderDevice();
-      log('Layar: ' + st.screen.w + '×' + st.screen.h + ' px' +
+      log('Screen: ' + st.screen.w + '×' + st.screen.h + ' px' +
         (st.screen.radius ? ' · radius ' + st.screen.radius : ''), 'info');
     } else if (p[0] === 6) {
       if (p.length >= 5) st.storage = u32le(p, 1);
       else if (p.length >= 3) st.storage = u16le(p, 1);
       else return;
       renderDevice();
-      log('Storage dilaporkan: ' + fmtBytes(st.storage), 'info');
+      log('Reported storage: ' + fmtBytes(st.storage), 'info');
     } else if (p[0] === 16 && p.length >= 9) {
       var display = u32le(p, 1);
       st.faceMax = u32le(p, 5);
@@ -288,15 +288,15 @@
       }
       if (st.storage == null) st.storage = st.faceMax;
       renderDevice();
-      log('Face JieLi (0xB4/16): tampil ' + (display > 0 ? display : '—') +
-        ' · storage ' + fmtBytes(st.faceMax) + ' · tipe ' + (st.tpls || '—'), 'info');
+      log('JieLi face (0xB4/16): display ' + (display > 0 ? display : '—') +
+        ' · storage ' + fmtBytes(st.faceMax) + ' · type ' + (st.tpls || '—'), 'info');
     }
   }
 
   function onFaceSupport(p) {
     if (p.length < 2) {
-      log('0x84 dijawab' + (p.length ? ' dengan ' + p.length + ' byte' : ' kosong') +
-        ' — daftar face belum terbaca.', 'dim');
+      log('0x84 answered' + (p.length ? ' with ' + p.length + ' bytes' : ' empty') +
+        ' — face list not read.', 'dim');
       return;
     }
     st.currentFace = u16be(p, 0);
@@ -305,7 +305,7 @@
     if (!st.tpls) st.tpls = '1';
     if (!$('catTpls').value) $('catTpls').value = st.tpls;
     renderFaces();
-    log('Face didukung: ' + st.faces.length + ' · index aktif ' + st.currentFace, 'info');
+    log('Supported faces: ' + st.faces.length + ' · active index ' + st.currentFace, 'info');
   }
 
   function onCurrentFace(p) {
@@ -323,22 +323,25 @@
     }
     st.faceIds = rows;
     renderFaceIds();
-    log('Daftar face terpasang (0xA6): ' + rows.length + ' entri', 'info');
+    log('Installed faces (0xA6): ' + rows.length + ' entries', 'info');
   }
 
   // ---------------------------------------------------------------- render
 
   function renderDevice() {
-    $('iName').textContent = st.device && st.device.name ? st.device.name : '—';
-    $('iProto').textContent = st.version + (st.mfr ? ' · ' + st.mfr : ' · 2A29 tidak terbaca');
+    $('iName').textContent = st.device && st.device.name ? st.device.name : 'No watch connected';
+    $('iProto').textContent = st.version + (st.mfr ? ' · ' + st.mfr : ' · 2A29 unreadable');
     $('iChip').textContent = st.platform == null
-      ? '—'
-      : (PLATFORM[st.platform] || 'tidak dikenal') + ' · platform ' + st.platform + ' · chip ' + st.chipId;
+      ? (st.jieliApi != null ? 'JieLi' : '—') // SE1 tidak menjawab 0xBA/0, tapi menjawab 0xBA/2
+      : (PLATFORM[st.platform] || 'unknown') + ' · platform ' + st.platform + ' · chip ' + st.chipId;
     $('iFw').textContent = [st.firmwareType, st.fwVersion].filter(Boolean).join(' · ') || '—';
     $('iScreen').textContent = st.screen
       ? st.screen.w + '×' + st.screen.h + ' px' + (st.screen.radius ? ' · radius ' + st.screen.radius : '')
       : '—';
-    $('iStorage').textContent = st.storage != null ? fmtBytes(st.storage) : 'tidak dilaporkan';
+    $('iStorage').textContent = st.storage != null ? fmtBytes(st.storage) : 'not reported';
+    ['iProto', 'iChip', 'iFw', 'iScreen'].forEach(function (id) {
+      $(id).parentNode.hidden = $(id).textContent === '—'; // label tanpa data disembunyikan
+    });
   }
 
   function builtinFaces() {
@@ -358,46 +361,50 @@
     if (!n) {
       var h = document.createElement('p');
       h.className = 'hint';
-      h.textContent = 'Jam tidak mengirim daftar face dan firmware ini belum ada di tabel tampilan bawaan.';
+      h.textContent = 'The watch sent no face list and this firmware is not in the built-in face table.';
       grid.appendChild(h);
     }
     // Index 0x19 mulai dari 1, sama dengan aplikasi resmi (WatchFaceModel i + 1).
     for (var i = 0; i < n; i++) grid.appendChild(faceRow(i + 1, shots && shots[i]));
     var cur = st.currentFace;
-    $('faceNow').textContent = cur == null ? 'Index aktif belum dibaca.'
-      : 'Index aktif: #' + cur + (n && cur > n ? ' (face unduhan)' : '');
+    // Layar jam di kartu utama: pratinjau tampilan aktif, atau face unduhan terakhir.
+    var heroSrc = shots && cur >= 1 && cur <= n ? BUILTIN_BASE + shots[cur - 1]
+      : (n && cur > n ? st.installPreview : '');
+    setHeroFace(heroSrc);
+    $('faceNow').textContent = cur == null ? 'Active index not read yet'
+      : 'Active index: #' + cur + (n && cur > n ? ' (downloaded face)' : '');
+  }
+
+  function setHeroFace(src) {
+    var img = $('heroFace');
+    if (src) img.src = src;
+    img.hidden = !src;
+    $('heroEmpty').toggleAttribute('hidden', !!src); // SVG tidak punya properti .hidden
   }
 
   function faceRow(idx, shot) {
-    var row = document.createElement('div');
-    row.className = 'face' + (st.currentFace === idx ? ' active' : '');
+    var active = st.currentFace === idx;
+    var btn = document.createElement('button');
+    btn.className = 'face' + (active ? ' active' : '');
+    btn.title = 'Use face #' + idx;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    var dial = document.createElement('span');
+    dial.className = 'dial';
     if (shot) {
       var img = document.createElement('img');
       img.src = BUILTIN_BASE + shot;
-      img.alt = 'Tampilan ' + idx;
+      img.alt = '';
       img.loading = 'lazy';
-      row.appendChild(img);
+      dial.appendChild(img);
+    } else {
+      dial.textContent = idx;
     }
-    var name = document.createElement('span');
-    name.className = 'name';
-    var big = document.createElement('b');
-    big.textContent = '#' + idx;
-    var small = document.createElement('small');
-    small.textContent = shot ? 'bawaan' : 'tipe ' + st.faces[idx - 1];
-    name.appendChild(big); name.appendChild(small);
-    row.appendChild(name);
-    if (st.currentFace === idx) {
-      var badge = document.createElement('span');
-      badge.className = 'badge';
-      badge.textContent = 'AKTIF';
-      row.appendChild(badge);
-    }
-    var btn = document.createElement('button');
-    btn.className = 'small';
-    btn.textContent = 'Pakai';
+    var label = document.createElement('small');
+    label.textContent = active ? '#' + idx + ' · active' : (shot ? '#' + idx : '#' + idx + ' · type ' + st.faces[idx - 1]);
+    btn.appendChild(dial);
+    btn.appendChild(label);
     btn.onclick = function () { switchFace(idx); };
-    row.appendChild(btn);
-    return row;
+    return btn;
   }
 
   function renderFaceIds() {
@@ -428,12 +435,12 @@
   async function connect() {
     if (st.connected) return;
     if (!navigator.bluetooth) {
-      setStatus('err', 'Web Bluetooth tidak tersedia');
-      log('Browser ini tidak mendukung Web Bluetooth. Pakai Chrome/Edge.', 'err');
+      setStatus('err', 'Web Bluetooth unavailable');
+      log('This browser does not support Web Bluetooth. Use Chrome or Edge.', 'err');
       return;
     }
     try {
-      setStatus('busy', 'Memilih perangkat…');
+      setStatus('busy', 'Choosing device…');
       var device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices: [SVC_FEEA, SVC_180A]
@@ -441,9 +448,9 @@
 
       st.device = device;
       device.addEventListener('gattserverdisconnected', onDisconnected);
-      $('iName').textContent = device.name || '(tanpa nama)';
+      $('iName').textContent = device.name || '(no name)';
 
-      setStatus('busy', 'Menyambung…');
+      setStatus('busy', 'Connecting…');
       st.server = await device.gatt.connect();
 
       try {
@@ -458,7 +465,7 @@
           if (st.fwVersion) $('catFv').value = st.fwVersion;
         } catch (e) { /* opsional */ }
       } catch (e) {
-        log('Service 180A tidak tersedia.', 'dim');
+        log('Service 180A unavailable.', 'dim');
       }
 
       var svc = await st.server.getPrimaryService(SVC_FEEA);
@@ -467,7 +474,7 @@
         try { st.ch[key] = await svc.getCharacteristic(u128(wanted[key])); } catch (e) { /* opsional */ }
       }));
 
-      if (!st.ch.FEE2 || !st.ch.FEE3) throw new Error('FEE2/FEE3 tidak ditemukan di service FEEA.');
+      if (!st.ch.FEE2 || !st.ch.FEE3) throw new Error('FEE2/FEE3 not found in service FEEA.');
 
       await st.ch.FEE3.startNotifications();
       st.ch.FEE3.addEventListener('characteristicvaluechanged', onNotify);
@@ -478,10 +485,10 @@
 
       st.connected = true;
       enableUI(true);
-      setStatus('on', 'Terhubung — ' + (device.name || 'perangkat'));
+      setStatus('on', 'Connected');
       renderDevice();
-      log('Terhubung. Protokol ' + st.version + (st.mfr ? ' (' + st.mfr + ')' : '') +
-        ', ukuran paket ' + st.pktSize, 'info');
+      log('Connected. Protocol ' + st.version + (st.mfr ? ' (' + st.mfr + ')' : '') +
+        ', packet size ' + st.pktSize, 'info');
 
       await sleep(250);
       await syncTime(true);
@@ -490,8 +497,8 @@
       // tpls "1" dan jatuh ke katalog v3 yang filenya tidak cocok.
       await loadCatalog();
     } catch (e) {
-      log('Connect gagal: ' + e.message, 'err');
-      setStatus('err', 'Gagal: ' + e.message);
+      log('Connect failed: ' + e.message, 'err');
+      setStatus('err', 'Failed: ' + e.message);
       cleanupDisconnected();
       try { if (st.device && st.device.gatt.connected) st.device.gatt.disconnect(); } catch (x) { /* ignore */ }
     }
@@ -521,6 +528,7 @@
     $('faceGrid').textContent = '';
     $('faceIdsBox').hidden = true;
     st.installFaceId = null;
+    setHeroFace('');
     $('catGrid').textContent = '';
     $('catTag').textContent = '';
     $('btnCatMore').hidden = true;
@@ -532,8 +540,8 @@
   function onDisconnected() {
     var was = st.connected;
     cleanupDisconnected();
-    setStatus('', 'Terputus');
-    if (was) log('Koneksi terputus.', 'err');
+    setStatus('', 'Disconnected');
+    if (was) log('Connection lost.', 'err');
   }
 
   function enableUI(on) {
@@ -579,10 +587,10 @@
     await send(0xbb, tz);
 
     st.lastSync = now;
-    $('syncInfo').textContent = 'Terakhir: ' + now.toLocaleString() +
-      ' · zona waktu ' + (off / 3600).toFixed(1) + ' jam';
-    if (!quiet) log('Waktu disinkronkan: ' + now.toLocaleString() +
-      ' (offset ' + off + ' dtk)', 'info');
+    $('syncInfo').textContent = 'Last: ' + now.toLocaleString() +
+      ' · time zone ' + (off / 3600).toFixed(1) + ' h';
+    if (!quiet) log('Time synced: ' + now.toLocaleString() +
+      ' (offset ' + off + ' s)', 'info');
   }
 
   // ---------------------------------------------------------------- queries
@@ -633,7 +641,7 @@
     var w = waitFor(0xb4, function (p) { return p.length >= 2 && p[0] === 6; }, 1200);
     await send(0xb4, Uint8Array.of(6));
     var p = await w;
-    if (!p) log('Sisa storage tidak dilaporkan jam (0xB4/6 tidak dijawab).', 'dim');
+    if (!p) log('Free storage not reported by the watch (no reply to 0xB4/6).', 'dim');
   }
 
   async function queryFaces() {
@@ -660,11 +668,11 @@
       var w = waitFor(0x29, function () { return true; }, 1500);
       await send(0x19, Uint8Array.of(i & 0xff));
       var p = await w;
-      if (p) log('Face #' + i + ' dipakai.', 'info');
+      if (p) log('Face #' + i + ' applied.', 'info');
       await sleep(350);
       await queryCurrentFace();
     } catch (e) {
-      log('Ganti face gagal: ' + e.message, 'err');
+      log('Face switch failed: ' + e.message, 'err');
     }
   }
 
@@ -689,12 +697,12 @@
     clearTimeout(t.timer);
     t.timer = setTimeout(function () {
       if (st.transfer === t && !t.busy) {
-        log('Upload timeout: perangkat tidak meminta chunk. File ' + fmtBytes(t.data.length) +
-          (st.faceMax ? ' / batas face ' + fmtBytes(st.faceMax) : '') +
-          ' · tipe face ' + (st.tpls || '—') + '.', 'err');
+        log('Upload timeout: the device requested no chunk. File ' + fmtBytes(t.data.length) +
+          (st.faceMax ? ' / face limit ' + fmtBytes(st.faceMax) : '') +
+          ' · face type ' + (st.tpls || '—') + '.', 'err');
         st.transfer = null;
-        showUploadMsg('Timeout. Perangkat tidak meminta data. Coba face lebih kecil ' +
-          'atau cek tipe face jam.', true);
+        showUploadMsg('Timeout. The device requested no data. Try a smaller face ' +
+          'or check the watch face type.', true);
         updateUploadButton();
       }
     }, 25000);
@@ -710,13 +718,13 @@
       var ok = devCrc === t.crc;
       var reply = new Uint8Array(4);
       if (!ok) reply.fill(0xff);
-      send(cmd, reply).catch(function (e) { log('Gagal kirim hasil CRC: ' + e.message, 'err'); });
+      send(cmd, reply).catch(function (e) { log('Failed to send CRC result: ' + e.message, 'err'); });
       finishTransfer(ok, devCrc);
       return;
     }
 
     var idx = u16be(p, 0);
-    log('Jam minta chunk ' + idx + '.', 'rx');
+    log('Watch requested chunk ' + idx + '.', 'rx');
     if (t.busy) { t.pending = idx; return; }
     runChunk(idx);
   }
@@ -730,7 +738,7 @@
     clearTimeout(t.timer);
     sendChunk(idx)
       .catch(function (e) {
-        log('Chunk gagal: ' + e.message, 'err');
+        log('Chunk failed: ' + e.message, 'err');
         abortTransfer(e.message);
       })
       .then(function () {
@@ -750,11 +758,11 @@
     var t = st.transfer;
     if (!t) return;
     var start = idx * t.chunk;
-    if (start >= t.data.length) throw new Error('index chunk ' + idx + ' di luar file');
+    if (start >= t.data.length) throw new Error('index chunk ' + idx + ' out of file range');
 
     var part = t.data.subarray(start, Math.min(start + t.chunk, t.data.length));
     var ch = st.ch.FEE6 || st.ch.FEE2;
-    if (!ch) throw new Error('FEE6/FEE2 tidak tersedia');
+    if (!ch) throw new Error('FEE6/FEE2 unavailable');
 
     var ws = t.writeSize;
     var wCount = 0;
@@ -766,7 +774,7 @@
     t.sent = start + part.length;
     showProgress(t.sent / t.data.length);
     log('TX chunk ' + idx + ': ' + part.length + ' B → ' + (st.ch.FEE6 ? 'FEE6' : 'FEE2') +
-      ' (' + wCount + ' tulis)', 'tx');
+      ' (' + wCount + ' writes)', 'tx');
   }
 
   function finishTransfer(ok, devCrc) {
@@ -774,14 +782,14 @@
     if (!t) return;
     clearTimeout(t.timer);
     st.transfer = null;
-    var msg = 'Upload selesai. CRC jam 0x' + hex4(devCrc) + ', lokal 0x' + hex4(t.crc) +
-      ' → ' + (ok ? 'OK' : 'TIDAK COCOK');
+    var msg = 'Upload done. Watch CRC 0x' + hex4(devCrc) + ', local 0x' + hex4(t.crc) +
+      ' → ' + (ok ? 'OK' : 'MISMATCH');
     log(msg, ok ? 'info' : 'err');
-    showUploadMsg(ok ? 'Selesai. CRC cocok.' : 'Selesai, tetapi CRC tidak cocok.', !ok);
+    showUploadMsg(ok ? 'Done. CRC matches.' : 'Done, but the CRC does not match.', !ok);
     updateUploadButton();
     if (!ok) return;
     useDownloadedFace(st.installFaceId)
-      .catch(function (e) { log('Gagal memakai face baru: ' + e.message, 'err'); });
+      .catch(function (e) { log('Failed to apply new face: ' + e.message, 'err'); });
   }
 
   // Sama dengan aplikasi resmi setelah upload (tz7.sendDisplayWatchFace):
@@ -796,7 +804,7 @@
         (faceId >> 16) & 255, (faceId >>> 24) & 255));
     }
     await send(0x19, Uint8Array.of(slot));
-    log('Face unduhan dipakai: slot ' + slot + (faceId ? ' · ID ' + faceId : '') + '.', 'info');
+    log('Downloaded face applied: slot ' + slot + (faceId ? ' · ID ' + faceId : '') + '.', 'info');
     await sleep(500);
     await queryCurrentFace();
   }
@@ -806,7 +814,7 @@
     if (t) clearTimeout(t.timer);
     st.transfer = null;
     if (st.sifli) { clearTimeout(st.sifli.timer); st.sifli = null; }
-    showUploadMsg('Upload gagal: ' + reason, true);
+    showUploadMsg('Upload failed: ' + reason, true);
     updateUploadButton();
   }
 
@@ -837,7 +845,7 @@
   function resolveMode() {
     var v = $('upMode').value;
     if (v === 'auto') {
-      if (st.platform === 8) throw new Error('Jalur Hisilicon belum didukung.');
+      if (st.platform === 8) throw new Error('Hisilicon path not supported yet.');
       if (st.platform === 5) return 'sifli';
       return '116';
     }
@@ -845,22 +853,22 @@
   }
 
   async function runInstall(bytes, label, mode, faceId) {
-    if (!bytes || !bytes.length) throw new Error('File kosong.');
-    if (st.transfer || st.sifli) throw new Error('Masih ada transfer berjalan.');
-    if (st.version === 'V1') throw new Error('Upload pada protokol V1 belum didukung.');
+    if (!bytes || !bytes.length) throw new Error('File is empty.');
+    if (st.transfer || st.sifli) throw new Error('A transfer is still running.');
+    if (st.version === 'V1') throw new Error('Upload over protocol V1 not supported yet.');
 
     st.installFaceId = faceId || null;
 
     if (st.faceMax != null && st.faceMax > 0 && bytes.length > st.faceMax) {
-      throw new Error('File ' + fmtBytes(bytes.length) + ' melebihi batas face jam (' +
-        fmtBytes(st.faceMax) + '). Pilih face yang lebih kecil.');
+      throw new Error('File ' + fmtBytes(bytes.length) + ' exceeds the watch face limit (' +
+        fmtBytes(st.faceMax) + '). Choose a smaller face.');
     }
 
     var chunk = clamp(Number($('chunkSize').value) || 244, 20, 8192);
     var ws = clamp(Number($('writeSize').value) || 20, 1, 512);
 
     if (st.storage != null && bytes.length > st.storage) {
-      log('Peringatan: file ' + fmtBytes(bytes.length) + ' melebihi storage yang dilaporkan (' +
+      log('Warning: file ' + fmtBytes(bytes.length) + ' exceeds the reported storage (' +
         fmtBytes(st.storage) + ').', 'err');
     }
 
@@ -881,7 +889,7 @@
     }
 
     showProgress(0);
-    showUploadMsg('Mengirim ' + (label || 'file') + ' …', false);
+    showUploadMsg('Sending ' + (label || 'file') + ' …', false);
 
     if (mode === 'sifli') { await startSifli(bytes, ws); return; }
 
@@ -893,7 +901,7 @@
     };
     armWatchdog();
     log('Upload "' + (label || 'file') + '": ' + fmtBytes(bytes.length) +
-      ' · cmd ' + cmd + ' · chunk ' + chunk + ' · tulis ' + ws + ' byte', 'info');
+      ' · cmd ' + cmd + ' · chunk ' + chunk + ' · write ' + ws + ' bytes', 'info');
     await send(cmd, u32beBytes(bytes.length));
     updateUploadButton();
   }
@@ -905,8 +913,8 @@
     try {
       await runInstall(uploadBytes, $('fileInput').files[0] ? $('fileInput').files[0].name : 'file', mode);
     } catch (e) {
-      log('Upload gagal: ' + e.message, 'err');
-      showUploadMsg('Upload gagal: ' + e.message, true);
+      log('Upload failed: ' + e.message, 'err');
+      showUploadMsg('Upload failed: ' + e.message, true);
       abortTransfer(e.message);
     }
   }
@@ -914,9 +922,9 @@
   // ---------------------------------------------------------------- Sifli
 
   async function startSifli(bytes, ws) {
-    if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error('Jalur Sifli membutuhkan file ZIP.');
+    if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error('The Sifli path needs a ZIP file.');
     var files = await unzip(bytes);
-    if (files.length !== 4) throw new Error('ZIP Sifli harus berisi tepat 4 file (ditemukan ' + files.length + ').');
+    if (files.length !== 4) throw new Error('A Sifli ZIP must hold exactly 4 files (found ' + files.length + ').');
     files.sort(function (a, b) { return b.data.length - a.data.length; });
 
     var total = files.reduce(function (n, f) { return n + f.data.length; }, 0);
@@ -926,7 +934,7 @@
     p[5] = 4;
 
     st.sifli = { files: files, index: 0, file: null, writeSize: ws, timer: null };
-    log('Sifli: 4 file, total ' + fmtBytes(total) + '.', 'info');
+    log('Sifli: 4 files, total ' + fmtBytes(total) + '.', 'info');
     await send(0xb4, p);
     await sifliNext();
   }
@@ -937,9 +945,9 @@
     clearTimeout(s.timer);
     s.timer = setTimeout(function () {
       if (st.sifli === s) {
-        log('Sifli timeout: perangkat tidak meminta data.', 'err');
+        log('Sifli timeout: the device requested no data.', 'err');
         st.sifli = null;
-        showUploadMsg('Timeout pada jalur Sifli.', true);
+        showUploadMsg('Timeout on the Sifli path.', true);
         updateUploadButton();
       }
     }, 25000);
@@ -977,7 +985,7 @@
       var off = u32le(body, 0);
       if (off >= s.file.data.length) {
         st.sifli = null;
-        showUploadMsg('Sifli: offset di luar ukuran file.', true);
+        showUploadMsg('Sifli: offset beyond file size.', true);
         updateUploadButton();
         return;
       }
@@ -994,13 +1002,13 @@
       var local = crc16(s.file.data);
       var ok = devCrc == null || devCrc === local;
       await send(0xb7, Uint8Array.of(ok ? 3 : 4));
-      log('Sifli ' + s.file.name + ': ' + (ok ? 'CRC OK' : 'CRC beda') +
-        (devCrc == null ? ' (tanpa CRC)' : ' (0x' + hex4(devCrc) + '/0x' + hex4(local) + ')'),
+      log('Sifli ' + s.file.name + ': ' + (ok ? 'CRC OK' : 'CRC differs') +
+        (devCrc == null ? ' (no CRC)' : ' (0x' + hex4(devCrc) + '/0x' + hex4(local) + ')'),
         ok ? 'info' : 'err');
 
       if (!ok) {
         st.sifli = null;
-        showUploadMsg('Sifli: CRC tidak cocok.', true);
+        showUploadMsg('Sifli: CRC does not match.', true);
         updateUploadButton();
         return;
       }
@@ -1015,7 +1023,7 @@
     // [05] = perangkat membatalkan transfer
     if (sub === 5) {
       st.sifli = null;
-      showUploadMsg('Sifli: dibatalkan oleh perangkat.', true);
+      showUploadMsg('Sifli: cancelled by the device.', true);
       updateUploadButton();
     }
   }
@@ -1024,7 +1032,7 @@
     var end = Math.min(off + 8192, s.file.data.length);
     var part = s.file.data.subarray(off, end);
     var ch = st.ch.FEE6 || st.ch.FEE2;
-    if (!ch) throw new Error('FEE6/FEE2 tidak tersedia');
+    if (!ch) throw new Error('FEE6/FEE2 unavailable');
     for (var o = 0; o < part.length; o += s.writeSize) {
       await writeRaw(ch, part.subarray(o, Math.min(o + s.writeSize, part.length)));
       if ((o / s.writeSize) % 16 === 15) await sleep(1);
@@ -1037,31 +1045,31 @@
     if (st.sifli) clearTimeout(st.sifli.timer);
     st.sifli = null;
     showProgress(1);
-    showUploadMsg('Sifli: 4 file terkirim.', false);
-    log('Sifli: semua file terkirim.', 'info');
+    showUploadMsg('Sifli: 4 files sent.', false);
+    log('Sifli: all files sent.', 'info');
     updateUploadButton();
     useDownloadedFace(st.installFaceId)
-      .catch(function (e) { log('Gagal memakai face baru: ' + e.message, 'err'); });
+      .catch(function (e) { log('Failed to apply new face: ' + e.message, 'err'); });
   }
 
   // ---------------------------------------------------------------- ZIP (Sifli)
 
   async function unzip(bytes) {
-    if (bytes.length < 22) throw new Error('ZIP terlalu kecil.');
+    if (bytes.length < 22) throw new Error('ZIP is too small.');
     var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     var eocd = -1;
     var min = Math.max(0, bytes.length - 22 - 65535);
     for (var i = bytes.length - 22; i >= min; i--) {
       if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
-    if (eocd < 0) throw new Error('ZIP tidak valid (EOCD tidak ditemukan).');
+    if (eocd < 0) throw new Error('Invalid ZIP (EOCD not found).');
 
     var count = dv.getUint16(eocd + 10, true);
     var off = dv.getUint32(eocd + 16, true);
     var out = [];
 
     for (var n = 0; n < count; n++) {
-      if (off + 46 > bytes.length || dv.getUint32(off, true) !== 0x02014b50) throw new Error('Struktur ZIP rusak.');
+      if (off + 46 > bytes.length || dv.getUint32(off, true) !== 0x02014b50) throw new Error('Corrupt ZIP structure.');
       var method = dv.getUint16(off + 10, true);
       var csize = dv.getUint32(off + 20, true);
       var nlen = dv.getUint16(off + 28, true);
@@ -1077,7 +1085,7 @@
         var raw = bytes.subarray(start, start + csize);
         if (method === 0) out.push({ name: name, data: raw.slice() });
         else if (method === 8) out.push({ name: name, data: await inflateRaw(raw) });
-        else throw new Error('ZIP memakai metode kompresi ' + method + ' yang tidak didukung.');
+        else throw new Error('ZIP uses compression method ' + method + ', which is not supported.');
       }
       off += 46 + nlen + elen + clen;
     }
@@ -1085,7 +1093,7 @@
   }
 
   async function inflateRaw(data) {
-    if (typeof DecompressionStream === 'undefined') throw new Error('Browser tidak mendukung DecompressionStream.');
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser does not support DecompressionStream.');
     var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
@@ -1108,7 +1116,7 @@
     var tpls = $('catTpls').value.trim() || st.tpls || '1';
     var fv = $('catFv').value.trim();
     catNotice('');
-    catMeta('Memuat katalog…');
+    catMeta('Loading catalog…');
     $('catGrid').textContent = '';
     $('btnCatMore').hidden = true;
 
@@ -1126,7 +1134,7 @@
       st.catPage = 1;
       st.catSizes = {};
       if (res.meta && (res.meta.model || res.meta.firmware)) {
-        log('Katalog firmware: ' + [res.meta.firmware, res.meta.model].filter(Boolean).join(' · '), 'info');
+        log('Catalog firmware: ' + [res.meta.firmware, res.meta.model].filter(Boolean).join(' · '), 'info');
       }
       res.tags.forEach(function (t) {
         (t.faces || []).forEach(function (f) {
@@ -1145,8 +1153,8 @@
 
       catMeta('mode ' + res.mode + ' · fv ' + res.fv + ' · tpls ' + tpls);
       if (res.fallback) {
-        catNotice('fv perangkat ' + (fv ? '"' + fv + '" ' : '') + 'tidak dipakai server; katalog memakai fv ' +
-          res.fv + '. Filter tpls tetap memakai tipe face jam.', false);
+        catNotice('Device fv ' + (fv ? '"' + fv + '" ' : '') + 'is not used by the server; the catalog uses fv ' +
+          res.fv + '. The tpls filter still uses the watch face type.', false);
       }
       await loadCatPage(1, true);
     } catch (e) {
@@ -1155,9 +1163,9 @@
       if (e.cors) {
         catNotice(e.message, true);
       } else {
-        catNotice('Katalog gagal dimuat: ' + e.message, true);
+        catNotice('Catalog failed to load: ' + e.message, true);
       }
-      log('Katalog gagal: ' + e.message, 'err');
+      log('Catalog failed: ' + e.message, 'err');
     }
   }
 
@@ -1185,15 +1193,15 @@
         if (!f.size && st.catSizes) f.size = st.catSizes[f.id] || 0;
       });
       if (!res.faces.length && reset) {
-        catNotice('Tidak ada face pada tag ini untuk filter perangkat.', false);
+        catNotice('No faces in this tag for this device filter.', false);
       }
       res.faces.forEach(function (f) { $('catGrid').appendChild(catCard(f)); });
       st.catPage = page;
       $('btnCatMore').hidden = !res.more;
       if (res.total) catMeta(catMetaText(res.total, tpls));
     } catch (e) {
-      catNotice('Gagal memuat daftar face: ' + e.message, true);
-      log('Daftar katalog gagal: ' + e.message, 'err');
+      catNotice('Failed to load face list: ' + e.message, true);
+      log('Catalog list failed: ' + e.message, 'err');
     }
   }
 
@@ -1225,7 +1233,7 @@
     var meta = document.createElement('div');
     meta.className = 'meta';
     var s1 = document.createElement('span'); s1.textContent = face.size ? fmtBytes(face.size) : '—';
-    var s2 = document.createElement('span'); s2.textContent = face.download ? face.download + ' unduh' : '';
+    var s2 = document.createElement('span'); s2.textContent = face.download ? face.download + ' downloads' : '';
     meta.appendChild(s1); meta.appendChild(s2);
     body.appendChild(meta);
 
@@ -1238,7 +1246,7 @@
 
     var btn = document.createElement('button');
     btn.className = 'small';
-    btn.textContent = 'Pasang';
+    btn.textContent = 'Install';
     btn.onclick = function () { installCatalogFace(face, card, btn, bar, fill); };
     body.appendChild(btn);
 
@@ -1249,7 +1257,7 @@
   async function installCatalogFace(face, card, btn, bar, fill) {
     if (!st.connected || st.transfer || st.sifli) return;
     btn.disabled = true;
-    btn.textContent = 'Mengunduh…';
+    btn.textContent = 'Downloading…';
     bar.hidden = false;
 
     try {
@@ -1262,18 +1270,20 @@
         funcVer: st.jieliFunc,
         onProgress: function (p) { fill.style.width = Math.round(p * 100) + '%'; }
       });
-      if (!bytes || !bytes.length) throw new Error('file kosong');
+      if (!bytes || !bytes.length) throw new Error('empty file');
       if (face.size && Math.abs(bytes.length - face.size) > 16) {
-        log('Ukuran file ' + fmtBytes(bytes.length) + ' berbeda dari metadata ' + fmtBytes(face.size) + '.', 'dim');
+        log('File size ' + fmtBytes(bytes.length) + ' differs from metadata ' + fmtBytes(face.size) + '.', 'dim');
       }
       fill.style.width = '100%';
-      btn.textContent = 'Memasang…';
+      btn.textContent = 'Installing…';
       await runInstall(bytes, face.name, 'auto', face.id);
-      btn.textContent = 'Terpasang';
+      btn.textContent = 'Installed';
+      st.installPreview = face.preview || '';
+      renderFaces();
     } catch (e) {
-      log('Pasang face gagal: ' + e.message, 'err');
-      showUploadMsg('Pasang gagal: ' + e.message, true);
-      btn.textContent = 'Coba lagi';
+      log('Face install failed: ' + e.message, 'err');
+      showUploadMsg('Install failed: ' + e.message, true);
+      btn.textContent = 'Try again';
       btn.disabled = false;
     }
   }
@@ -1288,21 +1298,21 @@
   };
 
   $('btnSync').onclick = function () {
-    syncTime(false).catch(function (e) { log('Sync gagal: ' + e.message, 'err'); });
+    syncTime(false).catch(function (e) { log('Sync failed: ' + e.message, 'err'); });
   };
 
   $('btnFacesReload').onclick = function () {
-    queryFaces().catch(function (e) { log('Muat face gagal: ' + e.message, 'err'); });
+    queryFaces().catch(function (e) { log('Face load failed: ' + e.message, 'err'); });
   };
 
   $('btnFaceNow').onclick = function () {
-    queryCurrentFace().catch(function (e) { log('Baca index gagal: ' + e.message, 'err'); });
+    queryCurrentFace().catch(function (e) { log('Index read failed: ' + e.message, 'err'); });
   };
 
   $('btnFaceGallery').onclick = async function () {
     if (!st.connected) return;
     try { await useDownloadedFace(null); }
-    catch (e) { log('Gagal memakai face unduhan: ' + e.message, 'err'); }
+    catch (e) { log('Failed to apply downloaded face: ' + e.message, 'err'); }
   };
 
   $('btnCatalogReload').onclick = loadCatalog;
@@ -1313,7 +1323,7 @@
 
   $('btnCatApply').onclick = function () {
     window.Catalog.setProxy($('catProxy').value);
-    log('Proxy katalog: ' + (window.Catalog.getProxy() || 'langsung'), 'info');
+    log('Catalog proxy: ' + (window.Catalog.getProxy() || 'direct'), 'info');
     loadCatalog();
   };
 
@@ -1322,12 +1332,12 @@
     uploadBytes = null;
     updateUploadButton();
     if (!f) { $('fileInfo').textContent = '—'; return; }
-    $('fileInfo').textContent = f.name + ' · ' + fmtBytes(f.size) + ' (membaca…)';
+    $('fileInfo').textContent = f.name + ' · ' + fmtBytes(f.size) + ' (reading…)';
     try {
       uploadBytes = new Uint8Array(await f.arrayBuffer());
       $('fileInfo').textContent = f.name + ' · ' + fmtBytes(uploadBytes.length);
     } catch (e) {
-      $('fileInfo').textContent = 'Gagal membaca file: ' + e.message;
+      $('fileInfo').textContent = 'Failed to read file: ' + e.message;
     }
     updateUploadButton();
   };
@@ -1340,9 +1350,9 @@
     var text = logEl.innerText;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        $('btnLogCopy').textContent = 'Tersalin';
-        setTimeout(function () { $('btnLogCopy').textContent = 'Salin'; }, 1200);
-      }, function () { log('Gagal menyalin log.', 'err'); });
+        $('btnLogCopy').textContent = 'Copied';
+        setTimeout(function () { $('btnLogCopy').textContent = 'Copy'; }, 1200);
+      }, function () { log('Failed to copy log.', 'err'); });
     } else {
       var r = document.createRange();
       r.selectNodeContents(logEl);
@@ -1357,7 +1367,7 @@
   // ---------------------------------------------------------------- init
 
   $('catProxy').value = window.Catalog.getProxy() || 'http://localhost:8787';
-  setStatus('', 'Terputus');
+  setStatus('', 'Disconnected');
   enableUI(false);
-  log('Siap. Klik Connect, lalu pilih jam ADVAN SW.', 'dim');
+  log('Ready. Click Connect, then choose your ADVAN SW watch.', 'dim');
 })();

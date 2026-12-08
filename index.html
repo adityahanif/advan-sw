@@ -1,295 +1,319 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ADVAN SW — Sync &amp; Watchface</title>
 <style>
-  /* ---- Design tokens (spesifikasi §1) ---- */
+  /* Arah: tenang, teliti, sedikit teknis. Abu-abu netral; warna penuh hanya di
+     pratinjau layar jam. Satu aksen teal untuk aksi utama dan pilihan. */
   :root{
     color-scheme: light dark;
-    --bg:#f4f5f3;
+    --screen:240/286; /* layar jam 240×286 px (1.83 in) */
+    --bg:#fafafa;
     --surface:#ffffff;
-    --surface-2:#eef1ee;
-    --border:#d8ddd8;
-    --text:#17211a;
-    --muted:#637066;
+    --raised:#f4f4f5;
+    --line:rgba(23,23,23,.08);
+    --text:#171717;
+    --text-2:#525252;
+    --muted:#737373;
     --accent:#0f766e;
-    --accent-strong:#0b5e57;
-    --accent-soft:#e6f4f1;
+    --accent-hover:#0b5e57;
     --on-accent:#ffffff;
-    --success:#15803d;
-    --success-soft:#dcfce7;
+    --success:#16a34a;
+    --err:#dc2626;
+    --warn:#c2410c;
     --warn-bg:#fff7ed;
-    --warn-border:#fdba74;
-    --warn-text:#7c2d12;
-    --err:#b91c1c;
-    --log-bg:#0e1512;
-    --log-text:#c7f0d8;
-    --radius:16px;
-    --radius-sm:10px;
+    --bezel:#1f1f21;
+    --log-bg:#111112;
+    --log-text:#d4d4d8;
+    --shadow:0 1px 2px rgba(0,0,0,.05);
+    --float:0 8px 24px rgba(0,0,0,.12);
+    --ease:cubic-bezier(.22,1,.36,1);
+    --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Consolas,monospace;
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --bg:#0f1411;
-      --surface:#171e1a;
-      --surface-2:#202a25;
-      --border:#28352d;
-      --text:#e3ece6;
-      --muted:#93a89a;
+      --bg:#141415;
+      --surface:#19191b;
+      --raised:#232325;
+      --line:rgba(237,237,237,.08);
+      --text:#ededed;
+      --text-2:#a1a1a6;
+      --muted:#85858b;
       --accent:#2dd4bf;
-      --accent-strong:#14b8a6;
-      --accent-soft:#102e28;
+      --accent-hover:#5eead4;
       --on-accent:#04201c;
-      --success:#4ade80;
-      --success-soft:#13291c;
+      --success:#4cc38a;
+      --err:#e5484d;
+      --warn:#f0a35e;
       --warn-bg:#2a2114;
-      --warn-border:#9a5a20;
-      --warn-text:#fcd9a8;
-      --err:#f87171;
-      --log-bg:#0a0f0c;
-      --log-text:#c7f0d8;
+      --bezel:#2a2a2d;
+      --log-bg:#0f0f10;
+      --shadow:none;
+      --float:0 8px 24px rgba(0,0,0,.4);
     }
   }
 
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:var(--bg);color:var(--text)}
-  body{font:14px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px 16px 40px}
-  .wrap{max-width:880px;margin:0 auto}
-
-  /* ---- Judul halaman (§2) ---- */
-  header.intro{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-  h1{font-size:28px;font-weight:800;margin:0;letter-spacing:-.02em}
-  header.intro .sub{color:var(--muted)}
-  @media (min-width:640px){
-    body{padding:28px 24px 56px}
-    h1{font-size:34px}
-  }
-
-  /* ---- Kartu (§3) ---- */
-  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:14px}
-  .card.warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-text)}
-  .card h2{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
-
-  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .row.between{justify-content:space-between}
-
-  /* ---- Tombol pill, tinggi minimum 44px ---- */
-  button{font:inherit;min-height:44px;padding:10px 18px;border-radius:999px;border:1px solid var(--border);
-         background:var(--surface-2);color:var(--text);cursor:pointer}
-  button:hover:not(:disabled){border-color:var(--muted)}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-  button.primary:hover:not(:disabled){background:var(--accent-strong);border-color:var(--accent-strong)}
-  button.small{padding:6px 14px;font-size:12px;min-height:38px}
-
-  input,select{font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);
-               background:var(--surface);color:var(--text)}
-  input[type=number]{text-align:right}
-  .hint{font-size:12px;color:var(--muted);margin:8px 0 0}
-
-  /* ---- Pill status ---- */
-  .pill{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:999px;font-size:13px;
-        color:var(--muted);background:var(--surface-2)}
-  .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
-  .pill.on{color:var(--success);background:var(--success-soft)}
-  .pill.on .dot{background:var(--success)}
-  .pill.busy{color:var(--warn-text);background:var(--warn-bg)}
-  .pill.busy .dot{background:var(--warn-border)}
-  .pill.err{color:var(--err);background:var(--surface-2)}
-  .pill.err .dot{background:var(--err)}
-
-  /* ---- Banner notice: kartu tipis teal dengan titik aksen ---- */
-  .notice{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--accent-soft);background:var(--accent-soft);
-          color:var(--text);border-radius:var(--radius-sm);padding:10px 12px;font-size:13px;margin-top:12px}
-  .notice::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;margin-top:5px}
-  .notice.err{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-text)}
-  .notice.err::before{background:var(--warn-border)}
-  .notice button{margin-left:4px}
-
-  /* ---- Grid info: daftar definisi 2 kolom ---- */
-  dl.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:0}
-  dl.grid div{min-width:0}
-  dl.grid dt{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-  dl.grid dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
-
-  /* ---- Baris item face: nama/index + metadata + aksi kanan ---- */
-  .face-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-  .face{display:flex;align-items:center;gap:10px;min-width:0;min-height:52px;padding:8px 12px;
-        border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface)}
-  .face .name{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1;overflow-wrap:anywhere}
-  .face b{font-size:15px}
-  .face small{color:var(--muted);font-size:12px}
-  .face.active{border-color:var(--success)}
-  .face img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-2)}
-  .badge{flex:none;font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--success);
-         background:var(--success-soft);border-radius:999px;padding:3px 10px}
-
-  table{border-collapse:collapse;width:100%;margin-top:10px;font-size:12px}
-  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border)}
-  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
-  td.num{text-align:right;font-variant-numeric:tabular-nums}
-
-  .cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
-  .cat{border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;background:var(--surface);display:flex;flex-direction:column}
-  .cat img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--surface-2);display:block}
-  .cat .body{padding:8px;display:flex;flex-direction:column;gap:6px;flex:1}
-  .cat .name{font-weight:600;font-size:13px;line-height:1.3;min-height:2.6em}
-  .cat .meta{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
-  .cat button{margin-top:auto;width:100%}
-  .cat .bar{margin:0}
-
-  .bar{height:8px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-top:10px}
-  .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .15s}
-
-  details{margin-top:12px}
-  summary{cursor:pointer;color:var(--muted);font-size:13px}
-  details>.row{margin-top:10px}
-
-  /* ---- Panel log: selalu gelap di kedua mode (§3) ---- */
-  #log{background:var(--log-bg);color:var(--log-text);font:11.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
-       padding:12px;border-radius:var(--radius-sm);height:260px;overflow:auto;white-space:pre-wrap;
-       word-break:break-all;margin:14px 0 0}
-  #log .tx{color:#8fd8cf}
-  #log .rx{color:#a5e8b5}
-  #log .err{color:#ffb3a7}
-  #log .info{color:#ece0a8}
-  #log .dim{color:#93a69b}
-  @media (min-width:640px){
-    #log{height:300px}
-  }
-
+  html{background:var(--bg)}
+  body{margin:0;color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       padding:32px 16px 48px;min-height:100vh}
+  .wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
   [hidden]{display:none!important}
-  @media (max-width:560px){
-    .cat-grid{grid-template-columns:repeat(auto-fill,minmax(126px,1fr))}
+  code{font:13px var(--mono)}
+
+  /* ---- kartu ---- */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow)}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  .head>div:first-child{display:flex;flex-direction:column;gap:4px}
+  h2{font-size:16px;font-weight:500;margin:0}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .hint{font-size:13px;color:var(--muted);margin:0}
+  .meta-mono,#catMeta{font:12px/16px var(--mono);color:var(--muted)}
+
+  /* ---- tombol: netral, aksen hanya untuk aksi utama ---- */
+  button{font:inherit;font-size:14px;font-weight:500;min-height:44px;padding:8px 16px;border-radius:10px;
+         border:1px solid var(--line);background:var(--raised);color:var(--text);cursor:pointer;
+         transition:background-color .15s var(--ease),color .15s var(--ease),transform .12s var(--ease)}
+  button:hover:not(:disabled){background:color-mix(in srgb,var(--raised),var(--text) 6%)}
+  button:active:not(:disabled){transform:scale(.98)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.primary{background:var(--accent);border-color:transparent;color:var(--on-accent)}
+  button.primary:hover:not(:disabled){background:var(--accent-hover)}
+  button.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+  button.ghost:hover:not(:disabled){background:var(--raised);color:var(--text)}
+  button.small{font-size:13px;min-height:36px;padding:4px 12px;border-radius:8px}
+  #btnConnect:disabled,#btnDisconnect:disabled{display:none} /* tampilkan satu: Connect atau Disconnect */
+
+  input,select{font:inherit;font-size:14px;min-height:36px;padding:4px 12px;border:1px solid var(--line);
+               border-radius:8px;background:var(--raised);color:var(--text)}
+  input[type=number]{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  input[type=file]{padding:4px;max-width:100%}
+  label{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2)}
+
+  /* ---- kartu utama ---- */
+  .hero{display:flex;gap:32px;align-items:center}
+  .watch{flex:none;width:124px;aspect-ratio:var(--screen);border-radius:28px;background:#050505;
+         border:8px solid var(--bezel);box-shadow:var(--float);overflow:hidden;display:grid;place-items:center}
+  .watch img{width:100%;height:100%;object-fit:cover}
+  .watch svg{width:40px;height:40px;color:#3f3f46}
+  .hero-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+  .brand{font-size:13px;font-weight:500;color:var(--text-2)}
+  .hero h1{font-size:28px;line-height:1.15;font-weight:500;margin:-8px 0 0;overflow-wrap:anywhere}
+  .time{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .chips{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0}
+  .chip{display:inline-flex;gap:8px;align-items:baseline;font-size:12px;max-width:100%}
+  .chip dt{color:var(--muted)}
+  .chip dd{margin:0;font-family:var(--mono);color:var(--text-2);overflow-wrap:anywhere}
+  @media (max-width:600px){
+    .hero{flex-direction:column;text-align:center;gap:24px}
+    .hero-body{align-items:center}
+    .chips,.time,.hero .row{justify-content:center}
   }
+
+  /* ---- status: titik + teks ---- */
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);width:fit-content}
+  .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+  .pill.on .dot{background:var(--success)}
+  .pill.busy .dot{background:var(--warn);animation:pulse 1s var(--ease) infinite alternate} /* sedang menyambung */
+  .pill.err{color:var(--err)}
+  .pill.err .dot{background:var(--err)}
+  @keyframes pulse{to{opacity:.3}}
+
+  .notice{display:flex;gap:8px;align-items:flex-start;background:var(--raised);color:var(--text);
+          border-radius:10px;padding:12px;font-size:13px;margin-top:16px}
+  .notice::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;margin-top:6px}
+  .notice.err{background:var(--warn-bg)}
+  .notice.err::before{background:var(--warn)}
+
+  /* ---- tampilan bawaan ---- */
+  .face-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
+  .face-list .hint{grid-column:1/-1}
+  .face{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:0;padding:8px 4px;
+        border:0;background:none;border-radius:12px}
+  .face:hover:not(:disabled){background:var(--raised)}
+  .face .dial{width:60px;aspect-ratio:var(--screen);border-radius:12px;background:#050505;display:grid;place-items:center;
+              overflow:hidden;color:#d4d4d8;font:14px var(--mono);box-shadow:0 0 0 1px var(--line)}
+  .face .dial img{width:100%;height:100%;object-fit:cover}
+  .face.active .dial{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
+  .face small{font:12px/16px var(--mono);color:var(--muted)}
+  .face.active small{color:var(--text)}
+
+  /* ---- katalog ---- */
+  .cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:12px;margin-top:16px}
+  .cat{border-radius:12px;background:var(--raised);display:flex;flex-direction:column;padding:16px 12px 12px;gap:12px;
+       transition:background-color .15s var(--ease)}
+  .cat:hover{background:color-mix(in srgb,var(--raised),var(--text) 4%)}
+  .cat img{width:80%;align-self:center;aspect-ratio:var(--screen);object-fit:cover;border-radius:16px;background:#050505;display:block;
+           border:4px solid var(--bezel);box-shadow:var(--float)}
+  .cat .body{display:flex;flex-direction:column;gap:4px;flex:1}
+  .cat .name{font-weight:500;font-size:14px;line-height:20px;min-height:40px}
+  .cat .meta{font:12px/16px var(--mono);color:var(--muted);display:flex;justify-content:space-between;gap:8px;
+             font-variant-numeric:tabular-nums}
+  .cat button{margin-top:8px;width:100%;background:var(--surface)}
+  .cat .bar{margin:4px 0 0}
+  @media (max-width:560px){ .cat-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+  .bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:12px}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s var(--ease)}
+
+  table{border-collapse:collapse;width:100%;margin-top:12px;font-size:13px}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+  td{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  td.num{text-align:right}
+
+  /* ---- lipatan ---- */
+  details{margin-top:16px}
+  summary{cursor:pointer;color:var(--text-2);font-size:14px;font-weight:500;list-style:none;display:flex;
+          align-items:center;gap:8px;border-radius:8px;width:fit-content}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+                  transform:rotate(-45deg);transition:transform .15s var(--ease);margin:0 4px}
+  details[open]>summary::before{transform:rotate(45deg)}
+  details>.row{margin-top:12px}
+  .fold{padding:0 24px}
+  .fold>details{margin:0}
+  .fold>details>summary{padding:16px 0;width:100%;color:var(--text);font-size:15px}
+  .fold>details>summary .hint{margin-left:auto;font-weight:400}
+  .fold>details>:last-child{padding-bottom:20px}
+  .fold>.bar{margin:0 0 8px}
+  #upMsg:empty{display:none}
+
+  #log{background:var(--log-bg);color:var(--log-text);font:12px/1.5 var(--mono);
+       padding:12px;border-radius:8px;height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:12px 0 0}
+  #log .tx{color:#8fd8cf}
+  #log .rx{color:#a7d9b5}
+  #log .err{color:#f4a5a0}
+  #log .info{color:#e5dba6}
+  #log .dim{color:#8b8b92}
+
+  footer{text-align:center;font-size:12px;color:var(--muted);padding-top:8px}
+
+  @media (prefers-reduced-motion: reduce){ *{transition:none!important;animation:none!important} }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <header class="intro">
-    <h1>ADVAN SW</h1>
-    <span class="sub">sync waktu &amp; watchface</span>
-  </header>
-
-  <div class="notice">
-    Buka lewat localhost/HTTPS di Chrome atau Edge. Waktu dikirim otomatis setelah connect.
-  </div>
-
-  <section class="card" aria-labelledby="hConnect">
-    <div class="row">
-      <button id="btnConnect" class="primary">Connect</button>
-      <button id="btnDisconnect" disabled>Disconnect</button>
-      <span id="status" class="pill"><span class="dot"></span><span>Terputus</span></span>
+  <section class="card hero" aria-label="Watch">
+    <div class="watch">
+      <img id="heroFace" alt="Active face" hidden>
+      <svg id="heroEmpty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <circle cx="12" cy="12" r="6.5"/><path d="M12 9v3l2 1.5M9 3h6l.6 3.4M9 21h6l.6-3.4M9 3l-.6 3.4M9 21l-.6-3.4"/>
+      </svg>
     </div>
-    <p class="hint">Titik status berhijau saat jam terhubung.</p>
-  </section>
-
-  <section class="card" id="deviceCard" hidden aria-labelledby="hDevice">
-    <h2 id="hDevice">Perangkat</h2>
-    <dl class="grid">
-      <div><dt>Nama</dt><dd id="iName">—</dd></div>
-      <div><dt>Protokol</dt><dd id="iProto">—</dd></div>
-      <div><dt>Chip</dt><dd id="iChip">—</dd></div>
-      <div><dt>Firmware</dt><dd id="iFw">—</dd></div>
-      <div><dt>Layar</dt><dd id="iScreen">—</dd></div>
-      <div><dt>Storage face</dt><dd id="iStorage">—</dd></div>
-    </dl>
-  </section>
-
-  <section class="card" id="timeCard" hidden aria-labelledby="hTime">
-    <div class="row between">
-      <div>
-        <h2 id="hTime" style="margin:0 0 2px">Waktu</h2>
-        <div class="hint" id="syncInfo" style="margin:0">Belum disinkronkan</div>
+    <div class="hero-body">
+      <span class="brand">ADVAN SW</span>
+      <h1 id="iName">No watch connected</h1>
+      <span id="status" class="pill"><span class="dot"></span><span>Disconnected</span></span>
+      <div class="time" id="timeCard" hidden>
+        <span class="hint" id="syncInfo">Not synced yet</span>
+        <button id="btnSync" class="small">Sync time</button>
       </div>
-      <button id="btnSync">Sinkronkan waktu</button>
+      <dl class="chips" id="deviceCard" hidden>
+        <div class="chip"><dt>Protocol</dt><dd id="iProto">—</dd></div>
+        <div class="chip"><dt>Chip</dt><dd id="iChip">—</dd></div>
+        <div class="chip"><dt>Firmware</dt><dd id="iFw">—</dd></div>
+        <div class="chip"><dt>Screen</dt><dd id="iScreen">—</dd></div>
+        <div class="chip"><dt>Storage</dt><dd id="iStorage">—</dd></div>
+      </dl>
+      <div class="row">
+        <button id="btnConnect" class="primary">Connect</button>
+        <button id="btnDisconnect" class="ghost" disabled>Disconnect</button>
+      </div>
     </div>
   </section>
 
   <section class="card" id="facesCard" hidden aria-labelledby="hFaces">
-    <div class="row between">
-      <h2 id="hFaces" style="margin:0">Face bawaan</h2>
+    <div class="head">
+      <div>
+        <h2 id="hFaces">Built-in faces</h2>
+        <p class="hint" id="faceNow">Active index not read yet</p>
+      </div>
       <div class="row">
-        <button id="btnFacesReload" class="small">Muat ulang</button>
-        <button id="btnFaceGallery" class="small" hidden>Pakai face unduhan</button>
-        <button id="btnFaceNow" class="small">Baca index aktif</button>
+        <button id="btnFaceGallery" class="small" hidden>Use downloaded face</button>
+        <button id="btnFaceNow" class="small ghost">Read active</button>
+        <button id="btnFacesReload" class="small ghost">Reload</button>
       </div>
     </div>
-    <div class="hint" id="faceNow" style="margin-top:10px">Index aktif belum dibaca.</div>
     <div id="faceGrid" class="face-list"></div>
     <details id="faceIdsBox" hidden>
-      <summary>Daftar face terpasang (0x5A)</summary>
+      <summary>Installed faces (0xA6)</summary>
       <table>
-        <thead><tr><th>ID</th><th>Tipe</th><th style="text-align:right">Ukuran</th></tr></thead>
+        <thead><tr><th>ID</th><th>Type</th><th style="text-align:right">Size</th></tr></thead>
         <tbody id="faceIdsBody"></tbody>
       </table>
     </details>
   </section>
 
   <section class="card" id="catalogCard" hidden aria-labelledby="hCatalog">
-    <div class="row between">
-      <h2 id="hCatalog" style="margin:0">Katalog watchface</h2>
-      <div class="row">
-        <button id="btnCatalogReload" class="small">Muat ulang</button>
+    <div class="head" style="margin-bottom:0">
+      <div>
+        <h2 id="hCatalog">Watch face catalog</h2>
+        <p class="hint" id="catMeta">—</p>
       </div>
-    </div>
-
-    <div class="row" style="margin-top:10px">
-      <label>Tag <select id="catTag"></select></label>
-      <span class="hint" id="catMeta" style="margin:0">—</span>
+      <div class="row">
+        <select id="catTag" aria-label="Catalog tag"></select>
+        <button id="btnCatalogReload" class="small ghost">Reload</button>
+      </div>
     </div>
 
     <div id="catNotice" class="notice" hidden></div>
     <div id="catGrid" class="cat-grid"></div>
-    <div class="row" style="margin-top:10px">
-      <button id="btnCatMore" class="small" hidden>Muat lebih banyak</button>
+    <div class="row" style="margin-top:16px;justify-content:center">
+      <button id="btnCatMore" class="small" hidden>Load more</button>
     </div>
 
     <details>
-      <summary>Pengaturan katalog</summary>
+      <summary>Catalog settings</summary>
       <div class="row">
-        <label>tpls <input id="catTpls" size="10" placeholder="1"></label>
-        <label>fv <input id="catFv" size="14" placeholder="dari 2A28"></label>
-        <label>Proxy CORS <input id="catProxy" size="28" placeholder="http://localhost:8787"></label>
-        <button id="btnCatApply" class="small">Terapkan</button>
+        <label>tpls <input id="catTpls" size="8" placeholder="1"></label>
+        <label>fv <input id="catFv" size="14" placeholder="from 2A28"></label>
+        <label>CORS proxy <input id="catProxy" size="24" placeholder="http://localhost:8787"></label>
+        <button id="btnCatApply" class="small">Apply</button>
       </div>
-      <p class="hint">Server API tidak mengirim header CORS. Bila browser memblokir, jalankan proxy kecil (lihat <code>CATATAN_API.md</code>) lalu isi alamatnya di sini.</p>
+      <p class="hint" style="margin-top:8px">The catalog server sends no CORS headers. Run <code>node proxy.mjs</code> and enter its address here.</p>
     </details>
   </section>
 
-  <section class="card" id="uploadCard" hidden aria-labelledby="hUpload">
-    <h2 id="hUpload">Upload watchface</h2>
-    <div class="row">
-      <input type="file" id="fileInput" accept=".bin,.zip">
-      <select id="upMode">
-        <option value="auto">Auto (sesuai chip)</option>
-        <option value="116">Generic cmd 116</option>
-        <option value="110">JieLi photo cmd 110</option>
-        <option value="sifli">Sifli ZIP (4 file)</option>
-      </select>
-      <button id="btnUpload" disabled>Upload</button>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <label>chunk <input id="chunkSize" type="number" value="244" min="20" max="8192" style="width:84px"></label>
-      <label>tulis BLE <input id="writeSize" type="number" value="244" min="1" max="512" style="width:74px"></label>
-      <span class="hint" id="fileInfo" style="margin:0">—</span>
-    </div>
+  <section class="card fold" id="uploadCard" hidden>
+    <details>
+      <summary>Manual file upload <span class="hint" id="fileInfo">—</span></summary>
+      <div class="row">
+        <input type="file" id="fileInput" accept=".bin,.zip" aria-label="Watch face file">
+        <select id="upMode" aria-label="Upload mode">
+          <option value="auto">Auto (by chip)</option>
+          <option value="116">Generic cmd 116</option>
+          <option value="110">JieLi photo cmd 110</option>
+          <option value="sifli">Sifli ZIP (4 files)</option>
+        </select>
+        <button id="btnUpload" class="primary small" disabled>Upload</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label>chunk <input id="chunkSize" type="number" value="244" min="20" max="8192" style="width:90px"></label>
+        <label>BLE write <input id="writeSize" type="number" value="244" min="1" max="512" style="width:80px"></label>
+      </div>
+    </details>
+    <!-- di luar lipatan: pemasangan dari katalog juga memakai progres ini -->
     <div class="bar" id="upBarBox" hidden><i id="upBar"></i></div>
-    <div class="hint" id="upMsg"></div>
+    <p class="hint" id="upMsg" style="padding-bottom:12px"></p>
   </section>
 
-  <section class="card" aria-labelledby="hLog">
-    <div class="row between">
-      <h2 id="hLog" style="margin:0">Log paket</h2>
+  <section class="card fold">
+    <details>
+      <summary>Packet log <span class="hint">TX/RX for bug reports</span></summary>
       <div class="row">
-        <button id="btnLogCopy" class="small">Salin</button>
-        <button id="btnLogClear" class="small">Bersihkan</button>
+        <button id="btnLogCopy" class="small">Copy</button>
+        <button id="btnLogClear" class="small ghost">Clear</button>
       </div>
-    </div>
-    <pre id="log" aria-live="polite"></pre>
+      <pre id="log" aria-live="polite"></pre>
+    </details>
   </section>
+
+  <footer>Open via localhost in Chrome or Edge. Time is sent automatically after connecting.</footer>
 
 </div>
 

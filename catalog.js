@@ -79,18 +79,18 @@ window.Catalog = (function () {
       return res.text();
     }, function () {
       var e = new Error(proxy
-        ? 'Proxy CORS tidak bisa dihubungi di ' + proxy +
-          '. Jalankan "node proxy.mjs", lalu coba lagi.'
-        : 'Katalog diblokir CORS. Jalankan "node proxy.mjs", isi Proxy CORS ' +
-          'http://localhost:8787, lalu klik Terapkan.');
+        ? 'Cannot reach the CORS proxy at ' + proxy +
+          '. Run "node proxy.mjs" and try again.'
+        : 'Catalog blocked by CORS. Run "node proxy.mjs", set the CORS proxy to ' +
+          'http://localhost:8787, then click Apply.');
       e.cors = true;
       throw e;
     }).then(function (text) {
       var json;
       try { json = JSON.parse(text); }
-      catch (e) { throw new Error('Respons katalog bukan JSON.'); }
+      catch (e) { throw new Error('Catalog response is not JSON.'); }
       if (json.code !== 0) {
-        var err = new Error(json.message || ('kode ' + json.code));
+        var err = new Error(json.message || ('code ' + json.code));
         err.apiCode = json.code;
         throw err;
       }
@@ -181,7 +181,7 @@ window.Catalog = (function () {
 
     function nextMode(mi) {
       if (mi >= modes.length) {
-        throw lastErr || new Error('Katalog tidak tersedia.');
+        throw lastErr || new Error('Catalog unavailable.');
       }
       var mode = modes[mi];
 
@@ -231,7 +231,7 @@ window.Catalog = (function () {
     var hit = cacheGet(key);
     if (hit) return Promise.resolve(hit);
 
-    if (!EP[mode] || !EP[mode].list) return Promise.reject(new Error('Mode katalog tidak dikenal: ' + mode));
+    if (!EP[mode] || !EP[mode].list) return Promise.reject(new Error('Unknown catalog mode: ' + mode));
 
     return request(EP[mode][o.premium ? 'premiumList' : 'list'], paramsFor(mode, o, {
       tag_id: o.tagId,
@@ -252,16 +252,16 @@ window.Catalog = (function () {
 
   function detailFile(face, o) {
     var ep = EP[o.mode];
-    if (!ep) return Promise.reject(new Error('Mode katalog tidak dikenal.'));
+    if (!ep) return Promise.reject(new Error('Unknown catalog mode.'));
     if (o.mode === 'sifli') {
       return request('/faces/sifli/' + face.id, paramsFor('sifli', o, {})).then(function (json) {
-        if (!json.data || !json.data.file) throw new Error('File face tidak ada di detail.');
+        if (!json.data || !json.data.file) throw new Error('No face file in the detail.');
         return json.data.file;
       });
     }
-    if (!ep.detail) throw new Error('Detail face tidak tersedia.');
+    if (!ep.detail) throw new Error('Face detail unavailable.');
     return request(ep.detail, paramsFor(o.mode, o, { id: face.id })).then(function (json) {
-      if (!json.data || !json.data.file) throw new Error('File face tidak ada di detail.');
+      if (!json.data || !json.data.file) throw new Error('No face file in the detail.');
       return json.data.file;
     });
   }
@@ -300,10 +300,10 @@ window.Catalog = (function () {
     var chain = face.file ? Promise.resolve(face.file) : detailFile(face, o);
     return chain.then(function (url) {
       function viaProxy() {
-        if (!proxy) throw new Error('Unduh diblokir (CORS) dan proxy belum diisi.');
+        if (!proxy) throw new Error('Download blocked (CORS) and no proxy is set.');
         return fetch(proxy + '?url=' + encodeURIComponent(url), { cache: 'no-store' })
           .then(function (res) {
-            if (!res.ok) throw new Error('Unduh lewat proxy gagal: HTTP ' + res.status);
+            if (!res.ok) throw new Error('Download via proxy failed: HTTP ' + res.status);
             return readWithProgress(res, o.onProgress);
           });
       }
@@ -311,7 +311,7 @@ window.Catalog = (function () {
       if (isZip && proxy) return viaProxy();
       return fetch(url, { cache: 'force-cache' })
         .then(function (res) {
-          if (!res.ok) throw new Error('Unduh gagal: HTTP ' + res.status);
+          if (!res.ok) throw new Error('Download failed: HTTP ' + res.status);
           return readWithProgress(res, o.onProgress);
         }, viaProxy);
     });

@@ -23,8 +23,8 @@ node serve.mjs
 
 1. Buka `http://localhost:8000/index.html`.
 2. Klik **Connect**, lalu pilih jam ADVAN SW dari daftar perangkat Bluetooth.
-3. Biarkan proxy tetap berjalan selama memakai katalog. Kolom **Proxy CORS** di
-   Pengaturan katalog harus berisi `http://localhost:8787`.
+3. Biarkan proxy tetap berjalan selama memakai katalog. Kolom **CORS proxy** di
+   **Catalog settings** harus berisi `http://localhost:8787`.
 
 Proxy diperlukan karena server katalog tidak mengirim header CORS. Web Bluetooth
 tidak jalan dari `file://`, jadi halaman harus dibuka lewat localhost.
@@ -53,11 +53,11 @@ bawaan untuk jam yang tidak menjawab `0x84` baru tersedia untuk firmware `8NM`
 
 ## Bila ada masalah
 
-- **"Proxy CORS tidak bisa dihubungi"**: jalankan `node proxy.mjs`.
+- **"Cannot reach the CORS proxy"**: jalankan `node proxy.mjs`.
 - **Katalog memakai `mode v3` atau face tidak muncul di jam**: tunggu katalog
-  dimuat otomatis setelah connect. Teks di samping pilihan Tag harus
+  dimuat otomatis setelah terhubung. Teks di bawah judul **Watch face catalog** harus
   `mode v4 · fv MOY-8NM4-2.0.1 · tpls 78`.
-- **"Chunk gagal" saat upload**: turunkan **tulis BLE** di kartu Upload (244 →
+- **"Chunk failed" saat upload**: buka **Manual file upload**, turunkan **BLE write** (244 →
   180 → 120).
-- Klik **Salin** di panel Log paket untuk menyimpan log TX/RX saat melapor
-  masalah.
+- Buka **Packet log** (terlipat di bawah) lalu klik **Copy** untuk menyimpan log
+  TX/RX saat melapor masalah.
