@@ -1,5 +1,5 @@
 // proxy.mjs — proxy CORS kecil untuk katalog watchface (tanpa dependensi).
-// Jalankan: node web/proxy.mjs
+// Jalankan: node proxy.mjs
 // Lalu isi "Proxy CORS" di Pengaturan katalog dengan http://localhost:8787
 //
 // Hanya meneruskan ke host katalog/ CDN Moyoung. Tidak ada data akun.

@@ -1,5 +1,5 @@
-// Server statis kecil untuk membuka web/index.html lewat localhost
-// (Web Bluetooth tidak aktif via file://). Jalankan: node web/serve.mjs
+// Server statis kecil untuk membuka index.html lewat localhost
+// (Web Bluetooth tidak aktif via file://). Jalankan: node serve.mjs
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

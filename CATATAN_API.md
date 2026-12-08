@@ -35,7 +35,14 @@ endpoint yang terverifikasi (v3).
 GET /faces/v4/tag-list
 GET /faces/v4/list
 GET /faces/v4/face-detail
+GET /faces/v4/premium-tag-list
+GET /faces/v4/premium-list      (wajib tag_id premium)
 ```
+
+Tag premium tidak berbayar di aplikasi resmi: face-nya dibuka di layar detail
+yang sama dan langsung bisa dipasang, tanpa pembelian, login, atau iklan. List
+premium sudah memuat `file`. Untuk SE1 ada 11 tag premium (±160 face) selain
+8 tag biasa (±450 face).
 
 ### 2.2 v3 (terverifikasi bekerja)
 
@@ -61,8 +68,8 @@ GET /faces/sifli
 GET /faces/sifli/{id}
 ```
 
-Endpoint lain yang ditemukan di kode tapi **tidak dipakai**: `faces/v3/list`
-varian premium, `v2/faces` (lama), check-update aplikasi, weather, customer
+Endpoint lain yang ditemukan di kode tapi **tidak dipakai**: `v4/premium-detail`,
+`premium-new-list`, `premium-trending-list`, `v2/faces` (lama), check-update aplikasi, weather, customer
 service, dan seluruh endpoint `com.crrepa.*` non-watchface.
 
 ---
@@ -204,8 +211,11 @@ Perhatikan `faces` ada di level atas, bukan di `data`.
 
 Untuk SE1 (`fv=MOY-8NM4-2.0.1`) endpoint ini mengembalikan `data: []` untuk
 semua kombinasi `api_ver` 0–4, `func_ver` 0–8, dan `tpls` 1–12 yang dicoba.
-Artinya server mengenali firmware-nya (`meta.source = "new"`), tetapi belum ada
-isi katalog untuk firmware itu. App tetap mencoba jalur ini lalu turun ke v3.
+Itu karena nilainya salah tebak. Jam SE1 tidak menjawab `0xBA` sub 0, tetapi
+menjawab `0xBA` sub 2 (`api_ver 53`, `func_ver 3`) dan `0xB4` sub 16 (tipe face
+**78**, batas 1.5 MB). Dengan `tpls=78`, `v4/tag-list` dan `new/tag-face-list`
+mengembalikan 8 tag (±345 face, file `type=new`). File v3 (`tpls=1`) diterima
+jam (CRC cocok) tetapi tidak pernah muncul di jam.
 
 Respons `new/face-detail` dan `new/face-list` memakai bentuk yang sama dengan
 `v4` (`data.file`, `data.name`, `total`).
@@ -238,8 +248,11 @@ command `0x84` / `0xB4` sub 16), bukan `fv`.
 `tpls` diambil dari byte-byte setelah 2 byte pertama respons `0x84`. Untuk
 JieLi, `0xB4` sub 16 lebih akurat: 8 byte pertama berisi `displayWatchFace`
 (LE4) dan `watchFaceMaxSize`/sisa storage (LE4), sisanya daftar tipe face
-(1 byte per tipe). Bila `0x84` tidak dijawab, UI memakai `1` sebagai default dan
-nilai bisa diubah manual di Pengaturan katalog.
+(1 byte per tipe). Nilai dari `0xB4` sub 16 selalu menimpa kolom tpls (SE1: `78`).
+`0xB4` sub 16 dan `0xBA` sub 2 juga dikirim bila chip tidak terdeteksi, karena
+SE1 tidak menjawab `0xBA` sub 0. Bila tidak ada tipe sama sekali, UI memakai `1`.
+Katalog dimuat otomatis setelah semua query selesai; memuat lebih awal memakai
+`tpls=1` dan jatuh ke v3 yang filenya tidak terbaca jam.
 
 ---
 
@@ -386,10 +399,14 @@ Ditentukan dari `mcuPlatform` pada respons command `0xBA` sub 0
 4. Selesai: jam mengirim `[FF FF][CRC16 BE2]`.
 5. Bandingkan dengan CRC lokal; balas 4 byte `00 00 00 00` (cocok) atau
    `FF FF FF FF` (tidak cocok) memakai command 116.
-6. Setelah CRC cocok, kirim **`[0x19][0x0D]`** (`SET_DISPLAY_WATCH_FACE`, slot
-   galeri 13) untuk **mengaktifkan** face yang baru dipasang — face custom
-   tidak ditambahkan ke daftar `0x84`/`0xA6`, tetapi masuk slot galeri.
-   Sumber: `dawfu`/`dafit-canvas` (`APPLY_FACE_GALLERY = fe ea 20 06 19 0d`).
+6. Setelah CRC cocok, aktifkan seperti aplikasi resmi (`tz7.sendDisplayWatchFace`):
+   jam JieLi diberi ID face katalog `[0xB4][17][ID LE4]`, lalu
+   `[0x19][jumlah tampilan bawaan + 1]` (SE1: `19 08`). Face unduhan tidak
+   pernah masuk daftar `0x84`/`0xA6`. Slot `13` (`dawfu`) hanya dipakai bila
+   jumlah tampilan bawaan tidak diketahui.
+   Semua tulis FEE2 diantrikan; tulis paralel ditolak Chrome ("GATT operation
+   already in progress"). Watchdog 25 dtk hanya berjalan saat menunggu jam,
+   tidak saat chunk sedang dikirim.
 
 CRC16: init `0xFEEA`, varian nibble-XOR (lihat `yj8`), output big-endian.
 
@@ -448,21 +465,24 @@ daftar terpasang sudah diambil dari `0xA6`.
 | JieLi upload = cmd 110 | 110 hanya untuk foto/AI; face katalog memakai `ue8` → **116** | 116 (auto), 110 tersedia manual |
 | `0x84` dijawab cmd `0x29` | `0x84` dijawab **cmd `0x84`** (`ce8.G1`); cmd `0x29`/41 hanya untuk query index aktif (`ce8.e0`) | dua handler terpisah, sesuai SDK |
 | `0x5A` [01] = daftar face terpasang | daftar face memakai **`0xA6`** (-90) payload `[01]`; respons `[01][count][id,tipe,size BE2]…`. `0x5A` (90) dipakai untuk storage sub 8 | app mengirim `0xA6`, tetap menerima `0x5A` sub 1 sebagai cadangan |
-| `0x5A` = current index + daftar index | 2 byte pertama `0x84` = index aktif; byte sisanya = **tipe** face per index | ditampilkan sebagai `#index (tipe t)` |
+| `0x5A` = current index + daftar index | 2 byte pertama `0x84` = index aktif; byte sisanya = **tipe** face per index | ditampilkan sebagai `#index (tipe t)`, index mulai dari 1 |
+| daftar face bawaan dari `0x84` | SE1 menjawab `0x84` kosong; aplikasi resmi mengambil jumlah & pratinjau dari `screens` di `assets/config.txt` | tabel `BUILTIN_FACES` di `app.js` (firmware `8NM`: 7 tampilan) |
 | `0x29` = index aktif 1 byte | benar | benar |
 
 ---
 
 ## 9. Batasan
 
-- Chip jam fisik sudah teridentifikasi dari `meta` server: SE1 memakai **JieLi
-  JL7012F6**. Namun `mcuPlatform` dari command `0xBA` belum dikonfirmasi dan
-  transfer belum diuji end-to-end; byte platform diperkirakan `6`.
-- Katalog `new/*` (JieLi) kosong untuk firmware `MOY-8NM4-2.0.1`, sehingga app
-  memakai v3. File v3 adalah `.bin` generic; kompatibilitas dengan format face
-  JieLi belum dibuktikan di jam fisik.
+- SE1 (**JieLi JL7012F6**) sudah diuji di jam fisik: ganti tampilan bawaan dan
+  pasang face katalog v4 (`tpls=78`) berhasil. Jam tidak menjawab `0xBA` sub 0,
+  jadi byte platform tetap tidak diketahui.
+- Tabel tampilan bawaan baru berisi firmware `8NM`. Firmware lain tanpa jawaban
+  `0x84` belum punya daftar tampilan bawaan.
+- Slot unduhan dianggap tanpa face AI (+1). Jam dengan face AI memakai +2.
 - Web Bluetooth tidak bisa membaca/menyetel MTU. Ukuran tulisan BLE dibuat
-  manual (default 20 byte); bila gagal, naikkan/turunkan di UI.
+  manual (default 244 byte, sama dengan aplikasi resmi; dengan 20 byte jam SE1
+  membatalkan upload di tengah karena terlalu lambat). Bila muncul "Chunk gagal",
+  turunkan di UI.
 - V1 (firmware lama): sinkronisasi waktu dan ganti face tetap jalan, tetapi
   upload file belum didukung (pembungkusan chunk V1 belum diverifikasi).
 - Hisilicon belum diimplementasikan.
@@ -473,8 +493,8 @@ daftar terpasang sudah diambil dari `0xA6`.
 - File `.zip` Sifli tidak punya header CORS, jadi unduhannya otomatis lewat
   proxy bila proxy diisi (file `.bin` tetap langsung dari CDN).
 - File besar diunduh penuh sebelum dikirim ke jam (tidak ada streaming ke
-  BLE). Setelah CRC cocok, app memuat ulang `0x84`/`0xA6` dan menawarkan
-  tombol "Pakai" untuk index face baru.
+  BLE). Setelah CRC cocok, app langsung mengaktifkan face lewat slot unduhan
+  (lihat 7.1).
 
 ---
 
@@ -484,7 +504,9 @@ daftar terpasang sudah diambil dari `0xA6`.
    Jika Web Bluetooth tidak muncul dari `file://`, sajikan lewat localhost.
 2. Klik **Connect**, pilih jam (nama biasanya berawalan `SW`).
 3. Waktu dikirim otomatis; tombol **Sinkronkan waktu** untuk mengulang.
-4. Tab **Face bawaan** menampilkan index dari `0x84`; klik untuk memakai.
+4. Kartu **Face bawaan** menampilkan tampilan #1…#N (dari `0x84`, atau dari
+   tabel config resmi bila `0x84` kosong); klik **Pakai**. Tombol
+   **Pakai face unduhan** pindah ke slot unduhan.
 5. Tab **Katalog** memuat tag + face. Bila muncul pesan CORS, jalankan
    `node proxy.mjs`, pastikan kolom **Proxy CORS** berisi
    `http://localhost:8787`, lalu klik **Terapkan**.

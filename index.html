@@ -121,6 +121,7 @@
   .face b{font-size:15px}
   .face small{color:var(--muted);font-size:12px}
   .face.active{border-color:var(--success)}
+  .face img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-2)}
   .badge{flex:none;font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--success);
          background:var(--success-soft);border-radius:999px;padding:3px 10px}
 
@@ -212,15 +213,11 @@
       <h2 id="hFaces" style="margin:0">Face bawaan</h2>
       <div class="row">
         <button id="btnFacesReload" class="small">Muat ulang</button>
-        <button id="btnFaceGallery" class="small" hidden>Pakai face galeri</button>
+        <button id="btnFaceGallery" class="small" hidden>Pakai face unduhan</button>
         <button id="btnFaceNow" class="small">Baca index aktif</button>
       </div>
     </div>
     <div class="hint" id="faceNow" style="margin-top:10px">Index aktif belum dibaca.</div>
-    <div class="notice" id="newFaceOffer" hidden>
-      <span id="newFaceText"></span>
-      <button id="btnUseNew" class="small" style="margin-left:8px">Pakai</button>
-    </div>
     <div id="faceGrid" class="face-list"></div>
     <details id="faceIdsBox" hidden>
       <summary>Daftar face terpasang (0x5A)</summary>
@@ -276,7 +273,7 @@
     </div>
     <div class="row" style="margin-top:10px">
       <label>chunk <input id="chunkSize" type="number" value="244" min="20" max="8192" style="width:84px"></label>
-      <label>tulis BLE <input id="writeSize" type="number" value="20" min="1" max="512" style="width:74px"></label>
+      <label>tulis BLE <input id="writeSize" type="number" value="244" min="1" max="512" style="width:74px"></label>
       <span class="hint" id="fileInfo" style="margin:0">—</span>
     </div>
     <div class="bar" id="upBarBox" hidden><i id="upBar"></i></div>

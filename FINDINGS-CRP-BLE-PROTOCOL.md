@@ -85,9 +85,11 @@ Urutan app: `syncTime()` (cmd 49) lalu `sendCurrentTimezone()` (cmd 0xBB). `a.ja
 - **Daftar face dengan ID/tipe**: cmd **0x5A (90)** payload `[01]` → `[01][count][ID 1B][tipe 1B][ukuran 2B BE]…`. Ref: `a.java:2014`, `ce8.U1()`, `l29.m()`.
 - Info layar (resolusi/radius): cmd **0xB4** subcmd **20** → `[width LE][height LE][radius LE][thumbW LE][thumbH LE]…`. Ref: `a.java:2022`, `l29.n()`.
 - Hapus face: cmd **0xB4** subcmd **19** + count + ID (4 byte LE each). Ref: `rx8.a(int[])`.
-- Hisilicon: set face ID cmd **0xB4** subcmd **17** + ID 4 byte LE. Ref: `rx8.a(int,boolean)`.
+- Set ID face unduhan: cmd **0xB4** subcmd **17** + ID katalog 4 byte LE (+ byte `01` bila jam punya banyak slot unduhan). Dipakai untuk **JieLi/Bluetrum/Realtek8773** (`qd1.isNewWatchFace()`), bukan khusus Hisilicon. Ref: `rx8.a(int,boolean)`, `a.sendJieliWatchFaceId`.
+- Index `0x19` mulai dari **1** (`WatchFaceModel(i + 1, …)`; +1 lagi bila jam mendukung face AI). Jumlah tampilan bawaan **tidak** dari BLE, tetapi dari `screens` di `assets/config.txt` (Base64 + 3DES-CBC, key `"CB"` + karakter `C`…`X`, IV `"20160808"`; ref `gk3`, `sr1`, `li6`). SE1 firmware `8NM` (mcu 339): 7 tampilan, `face_number` 1.
+- Setelah upload sukses aplikasi resmi (`tz7.sendDisplayWatchFace`) mengirim `0xB4/17` + ID face, lalu `0x19` dengan slot unduhan = jumlah bawaan + 1 (SE1: `0x19 08`). Jam juga bisa melapor `0xB4 [02][00]` = pasang sukses (`ce8.Z0`).
 
-Jadi untuk "ganti skin" cara paling sederhana & aman: `0x84` → pilih index → `0x19`.
+Jadi untuk "ganti skin": index bawaan 1…N → `0x19`. `0x84` hanya berguna di jam yang menjawabnya; SE1 menjawab kosong.
 
 ---
 

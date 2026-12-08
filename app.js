@@ -17,6 +17,19 @@
     5: 'Sifli', 6: 'JieLi', 7: 'Bluetrum', 8: 'Hisilicon'
   };
 
+  // Tampilan bawaan per kode firmware, dari assets/config.txt aplikasi resmi
+  // (3DES, entri "screens"). Jam JieLi seperti SE1 menjawab 0x84 kosong;
+  // aplikasi resmi pun mengambil daftar ini dari konfigurasi, bukan dari BLE.
+  var BUILTIN_BASE = 'https://qcdn.moyoung.com/';
+  var BUILTIN_FACES = {
+    '8NM': [ // ADVAN SE1, JieLi JL7012F6
+      'images/8faaa61cb60a38d3364c2338494872aa.png', 'images/d35f59502c35f28a6a2c8aedb16a9805.png',
+      'images/64a6dfae629af9fc967995317c17e751.png', 'images/a217a6162beafa67cb968c953f27933d.png',
+      'face-preview/3d8198d7ea6653c7b94214a4daa7d6bb.png', 'images/66a4c90a97b85ccc41c349dba213703f.png',
+      'images/0453a73cf89625aac43104b3e2253eaf.png'
+    ]
+  };
+
   function u128(id) {
     return '0000' + ('000' + id.toString(16)).slice(-4) + '-0000-1000-8000-00805f9b34fb';
   }
@@ -71,7 +84,7 @@
     rxBuf: new Uint8Array(0), waiters: [],
     transfer: null, sifli: null, lastSync: null,
     catalog: null, catPage: 1, catSizes: {},
-    installBaseline: null, newFaceIndex: null,
+    installFaceId: null,
   };
 
   // ---------------------------------------------------------------- log
@@ -178,7 +191,16 @@
 
   // ---------------------------------------------------------------- TX
 
-  async function send(cmd, payload) {
+  // Chrome menolak tulis GATT kedua selagi yang pertama belum selesai
+  // ("GATT operation already in progress"), jadi semua perintah diantrikan.
+  var txQueue = Promise.resolve();
+  function send(cmd, payload) {
+    var run = txQueue.then(function () { return sendNow(cmd, payload); });
+    txQueue = run.catch(function () {});
+    return run;
+  }
+
+  async function sendNow(cmd, payload) {
     if (!st.ch.FEE2) throw new Error('FEE2 belum siap.');
     var frame = buildFrame(cmd, payload);
     log('TX ' + hex(frame, 96), 'tx');
@@ -260,7 +282,9 @@
       st.faceTypes = Array.prototype.slice.call(p.slice(9));
       if (st.faceTypes.length) {
         st.tpls = st.faceTypes.join(',');
-        if (!$('catTpls').value) $('catTpls').value = st.tpls;
+        // Tipe dari jam lebih benar daripada isi lama kolom (mis. "1" yang
+        // dipulihkan browser), jadi selalu timpa.
+        $('catTpls').value = st.tpls;
       }
       if (st.storage == null) st.storage = st.faceMax;
       renderDevice();
@@ -317,43 +341,63 @@
     $('iStorage').textContent = st.storage != null ? fmtBytes(st.storage) : 'tidak dilaporkan';
   }
 
+  function builtinFaces() {
+    var m = /^[A-Z]+-([A-Z0-9]{3})/i.exec(st.fwVersion || '');
+    return (m && BUILTIN_FACES[m[1].toUpperCase()]) || null;
+  }
+
+  function faceCount() {
+    return st.faces.length || (builtinFaces() || []).length;
+  }
+
   function renderFaces() {
     var grid = $('faceGrid');
     grid.textContent = '';
-    if (!st.faces.length) {
+    var shots = st.faces.length ? null : builtinFaces();
+    var n = faceCount();
+    if (!n) {
       var h = document.createElement('p');
       h.className = 'hint';
-      h.textContent = 'Belum ada data. Klik "Muat ulang".';
+      h.textContent = 'Jam tidak mengirim daftar face dan firmware ini belum ada di tabel tampilan bawaan.';
       grid.appendChild(h);
-    } else {
-      st.faces.forEach(function (type, i) {
-        var row = document.createElement('div');
-        row.className = 'face' + (st.currentFace === i ? ' active' : '');
-        var name = document.createElement('span');
-        name.className = 'name';
-        var big = document.createElement('b');
-        big.textContent = '#' + i;
-        var small = document.createElement('small');
-        small.textContent = 'tipe ' + type;
-        name.appendChild(big); name.appendChild(small);
-        row.appendChild(name);
-        if (st.currentFace === i) {
-          var badge = document.createElement('span');
-          badge.className = 'badge';
-          badge.textContent = 'AKTIF';
-          row.appendChild(badge);
-        }
-        var b = document.createElement('button');
-        b.className = 'small';
-        b.textContent = 'Pakai';
-        b.onclick = function () { switchFace(i); };
-        row.appendChild(b);
-        grid.appendChild(row);
-      });
     }
-    $('faceNow').textContent = st.currentFace != null
-      ? 'Index aktif: #' + st.currentFace + ' · klik kartu untuk memakai'
-      : 'Index aktif belum dibaca.';
+    // Index 0x19 mulai dari 1, sama dengan aplikasi resmi (WatchFaceModel i + 1).
+    for (var i = 0; i < n; i++) grid.appendChild(faceRow(i + 1, shots && shots[i]));
+    var cur = st.currentFace;
+    $('faceNow').textContent = cur == null ? 'Index aktif belum dibaca.'
+      : 'Index aktif: #' + cur + (n && cur > n ? ' (face unduhan)' : '');
+  }
+
+  function faceRow(idx, shot) {
+    var row = document.createElement('div');
+    row.className = 'face' + (st.currentFace === idx ? ' active' : '');
+    if (shot) {
+      var img = document.createElement('img');
+      img.src = BUILTIN_BASE + shot;
+      img.alt = 'Tampilan ' + idx;
+      img.loading = 'lazy';
+      row.appendChild(img);
+    }
+    var name = document.createElement('span');
+    name.className = 'name';
+    var big = document.createElement('b');
+    big.textContent = '#' + idx;
+    var small = document.createElement('small');
+    small.textContent = shot ? 'bawaan' : 'tipe ' + st.faces[idx - 1];
+    name.appendChild(big); name.appendChild(small);
+    row.appendChild(name);
+    if (st.currentFace === idx) {
+      var badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = 'AKTIF';
+      row.appendChild(badge);
+    }
+    var btn = document.createElement('button');
+    btn.className = 'small';
+    btn.textContent = 'Pakai';
+    btn.onclick = function () { switchFace(idx); };
+    row.appendChild(btn);
+    return row;
   }
 
   function renderFaceIds() {
@@ -442,6 +486,9 @@
       await sleep(250);
       await syncTime(true);
       await queryAll();
+      // Muat katalog setelah tipe face jam diketahui; klik lebih awal memakai
+      // tpls "1" dan jatuh ke katalog v3 yang filenya tidak cocok.
+      await loadCatalog();
     } catch (e) {
       log('Connect gagal: ' + e.message, 'err');
       setStatus('err', 'Gagal: ' + e.message);
@@ -473,9 +520,7 @@
     enableUI(false);
     $('faceGrid').textContent = '';
     $('faceIdsBox').hidden = true;
-    $('newFaceOffer').hidden = true;
-    st.newFaceIndex = null;
-    st.installBaseline = null;
+    st.installFaceId = null;
     $('catGrid').textContent = '';
     $('catTag').textContent = '';
     $('btnCatMore').hidden = true;
@@ -550,6 +595,8 @@
     await queryStorage();
     await queryFaces();
     await queryFaceIds();
+    await queryCurrentFace();
+    renderFaces();
   }
 
   async function queryDeviceInfo() {
@@ -559,7 +606,9 @@
   }
 
   async function queryJieli() {
-    if (st.platform !== 6) return;
+    // Sebagian jam (mis. SE1) tidak menjawab 0xBA/0, jadi platform tetap null;
+    // tanyakan juga dalam kasus itu, karena tidak dijawab pun hanya timeout.
+    if (st.platform != null && st.platform !== 6) return;
     var wApi = waitFor(0xba, function (p) { return p.length >= 3 && p[0] === 2; }, 1200);
     await send(0xba, Uint8Array.of(2));
     await wApi;
@@ -639,7 +688,7 @@
     if (!t) return;
     clearTimeout(t.timer);
     t.timer = setTimeout(function () {
-      if (st.transfer === t) {
+      if (st.transfer === t && !t.busy) {
         log('Upload timeout: perangkat tidak meminta chunk. File ' + fmtBytes(t.data.length) +
           (st.faceMax ? ' / batas face ' + fmtBytes(st.faceMax) : '') +
           ' · tipe face ' + (st.tpls || '—') + '.', 'err');
@@ -676,6 +725,9 @@
     var t = st.transfer;
     if (!t) return;
     t.busy = true;
+    // Watchdog menunggu permintaan jam, bukan lamanya kita mengirim chunk:
+    // matikan selama kirim, nyalakan lagi setelah chunk selesai.
+    clearTimeout(t.timer);
     sendChunk(idx)
       .catch(function (e) {
         log('Chunk gagal: ' + e.message, 'err');
@@ -688,6 +740,8 @@
           var next = t.pending;
           t.pending = null;
           runChunk(next);
+        } else {
+          armWatchdog();
         }
       });
   }
@@ -726,16 +780,25 @@
     showUploadMsg(ok ? 'Selesai. CRC cocok.' : 'Selesai, tetapi CRC tidak cocok.', !ok);
     updateUploadButton();
     if (!ok) return;
-    // Face custom tidak masuk daftar 0x84/0xA6 — tersimpan di slot galeri dan
-    // harus diaktifkan dengan [0x19][0x0D] (SET_DISPLAY_WATCH_FACE, slot 13),
-    // sesuai dawfu/dafit-canvas (APPLY_FACE_GALLERY).
-    send(0x19, Uint8Array.of(0x0d))
-      .then(function () {
-        log('Perintah pakai face galeri (0x19/13) dikirim.', 'info');
-      }, function (e) {
-        log('Gagal kirim 0x19 (pakai face): ' + e.message, 'err');
-      })
-      .then(function () { refreshAfterInstall(); });
+    useDownloadedFace(st.installFaceId)
+      .catch(function (e) { log('Gagal memakai face baru: ' + e.message, 'err'); });
+  }
+
+  // Sama dengan aplikasi resmi setelah upload (tz7.sendDisplayWatchFace):
+  // jam JieLi diberi ID face katalog lewat 0xB4 [17][ID LE4] (rx8.a(int,boolean)),
+  // lalu dipindah ke slot unduhan = jumlah tampilan bawaan + 1 lewat 0x19.
+  // Face unduhan tidak pernah muncul di daftar 0x84/0xA6.
+  async function useDownloadedFace(faceId) {
+    var n = faceCount();
+    var slot = n ? n + 1 : 13; // 13: tebakan lama (dawfu) bila jumlah bawaan tak diketahui
+    if (faceId && st.jieliApi != null) {
+      await send(0xb4, Uint8Array.of(17, faceId & 255, (faceId >> 8) & 255,
+        (faceId >> 16) & 255, (faceId >>> 24) & 255));
+    }
+    await send(0x19, Uint8Array.of(slot));
+    log('Face unduhan dipakai: slot ' + slot + (faceId ? ' · ID ' + faceId : '') + '.', 'info');
+    await sleep(500);
+    await queryCurrentFace();
   }
 
   function abortTransfer(reason) {
@@ -781,14 +844,12 @@
     return v;
   }
 
-  async function runInstall(bytes, label, mode) {
+  async function runInstall(bytes, label, mode, faceId) {
     if (!bytes || !bytes.length) throw new Error('File kosong.');
     if (st.transfer || st.sifli) throw new Error('Masih ada transfer berjalan.');
     if (st.version === 'V1') throw new Error('Upload pada protokol V1 belum didukung.');
 
-    st.installBaseline = st.faces.length;
-    st.newFaceIndex = null;
-    $('newFaceOffer').hidden = true;
+    st.installFaceId = faceId || null;
 
     if (st.faceMax != null && st.faceMax > 0 && bytes.length > st.faceMax) {
       throw new Error('File ' + fmtBytes(bytes.length) + ' melebihi batas face jam (' +
@@ -848,32 +909,6 @@
       showUploadMsg('Upload gagal: ' + e.message, true);
       abortTransfer(e.message);
     }
-  }
-
-  async function refreshAfterInstall() {
-    await sleep(800);
-    if (!st.connected) return;
-    // Jam baru selesai CRC saat ditanya; flash bisa belum selesai ditulis,
-    // jadi daftar face di-poll berkala hingga muncul (maks ~15 dtk).
-    var registered = st.installBaseline != null && st.faces.length > st.installBaseline;
-    for (var attempt = 1; !registered && attempt <= 5 && st.connected; attempt++) {
-      log('Cek daftar face (percobaan ' + attempt + '/5)…', 'dim');
-      try { await queryFaces(); } catch (e) { break; }
-      await sleep(300);
-      try { await queryFaceIds(); } catch (e) { /* 0xA6 boleh tidak dijawab */ }
-      registered = st.installBaseline != null && st.faces.length > st.installBaseline;
-      if (!registered && attempt < 5) await sleep(2000);
-    }
-    if (registered) {
-      st.newFaceIndex = st.faces.length - 1;
-      $('newFaceText').textContent = 'Face baru terpasang di index #' + st.newFaceIndex + '.';
-      $('newFaceOffer').hidden = false;
-    } else if (st.connected) {
-      log('CRC OK tetapi face belum terdaftar di daftar. Tunggu ~1 menit lalu klik ' +
-        '"Muat ulang", atau nyalakan ulang jam lalu cek galeri di jam. Bila tetap ' +
-        'tidak muncul, format face kemungkinan tidak cocok dengan firmware ini.', 'dim');
-    }
-    log('Daftar face dimuat ulang. Pilih face dari kartu "Face bawaan".', 'info');
   }
 
   // ---------------------------------------------------------------- Sifli
@@ -1005,7 +1040,8 @@
     showUploadMsg('Sifli: 4 file terkirim.', false);
     log('Sifli: semua file terkirim.', 'info');
     updateUploadButton();
-    refreshAfterInstall();
+    useDownloadedFace(st.installFaceId)
+      .catch(function (e) { log('Gagal memakai face baru: ' + e.message, 'err'); });
   }
 
   // ---------------------------------------------------------------- ZIP (Sifli)
@@ -1100,10 +1136,10 @@
 
       var sel = $('catTag');
       sel.textContent = '';
-      res.tags.forEach(function (t) {
+      res.tags.forEach(function (t, i) {
         var o = document.createElement('option');
-        o.value = t.id;
-        o.textContent = t.name;
+        o.value = i; // id tag premium bisa sama dengan tag biasa
+        o.textContent = (t.premium ? 'Premium · ' : '') + t.name;
         sel.appendChild(o);
       });
 
@@ -1128,7 +1164,7 @@
   async function loadCatPage(page, reset) {
     if (!st.catalog) return;
     var tpls = $('catTpls').value.trim() || st.tpls || '1';
-    var tagId = Number($('catTag').value);
+    var tag = st.catalog.tags[Number($('catTag').value)] || {};
     $('btnCatMore').hidden = true;
 
     try {
@@ -1140,7 +1176,8 @@
         maxSize: st.faceMax || st.storage || 8000000,
         apiVer: st.jieliApi,
         funcVer: st.jieliFunc,
-        tagId: tagId,
+        tagId: tag.id,
+        premium: !!tag.premium,
         page: page
       });
       if (reset) $('catGrid').textContent = '';
@@ -1231,7 +1268,7 @@
       }
       fill.style.width = '100%';
       btn.textContent = 'Memasang…';
-      await runInstall(bytes, face.name, 'auto');
+      await runInstall(bytes, face.name, 'auto', face.id);
       btn.textContent = 'Terpasang';
     } catch (e) {
       log('Pasang face gagal: ' + e.message, 'err');
@@ -1264,21 +1301,8 @@
 
   $('btnFaceGallery').onclick = async function () {
     if (!st.connected) return;
-    try {
-      await send(0x19, Uint8Array.of(0x0d));
-      log('Perintah pakai face galeri (0x19/13) dikirim. Bila jam punya galeri ' +
-        'face bawaan sendiri yang berisi face unduhan, akan tampil sekarang.', 'info');
-      await sleep(500);
-      await queryCurrentFace();
-    } catch (e) {
-      log('Gagal pakai face galeri: ' + e.message, 'err');
-    }
-  };
-
-  $('btnUseNew').onclick = function () {
-    if (st.newFaceIndex == null) return;
-    $('newFaceOffer').hidden = true;
-    switchFace(st.newFaceIndex);
+    try { await useDownloadedFace(null); }
+    catch (e) { log('Gagal memakai face unduhan: ' + e.message, 'err'); }
   };
 
   $('btnCatalogReload').onclick = loadCatalog;

@@ -20,7 +20,8 @@ window.Catalog = (function () {
   var FALLBACK_FV = '2023-01-01';   // diterima endpoint v3; lihat CATATAN_API.md
 
   var EP = {
-    v4:     { tags: '/faces/v4/tag-list',       list: '/faces/v4/list',       detail: '/faces/v4/face-detail' },
+    v4:     { tags: '/faces/v4/tag-list',       list: '/faces/v4/list',       detail: '/faces/v4/face-detail',
+              premiumTags: '/faces/v4/premium-tag-list', premiumList: '/faces/v4/premium-list' },
     v3:     { tags: '/faces/v3/tag-list',       list: '/faces/v3/list',       detail: '/faces/v3/face-detail' },
     jieli:  { tags: '/faces/new/tag-face-list', list: '/faces/new/face-list', detail: '/faces/new/face-detail' },
     sifli:  { tags: '/faces/sifli/tag-list',    list: '/faces/sifli',         detail: null }
@@ -79,8 +80,8 @@ window.Catalog = (function () {
     }, function () {
       var e = new Error(proxy
         ? 'Proxy CORS tidak bisa dihubungi di ' + proxy +
-          '. Jalankan "node web/proxy.mjs", lalu coba lagi.'
-        : 'Katalog diblokir CORS. Jalankan "node web/proxy.mjs", isi Proxy CORS ' +
+          '. Jalankan "node proxy.mjs", lalu coba lagi.'
+        : 'Katalog diblokir CORS. Jalankan "node proxy.mjs", isi Proxy CORS ' +
           'http://localhost:8787, lalu klik Terapkan.');
       e.cors = true;
       throw e;
@@ -109,7 +110,9 @@ window.Catalog = (function () {
     };
     if (mode === 'v3' || mode === 'sifli') p.ver = '';
     if (mode === 'sifli') p.key = '';
-    if (mode === 'jieli') {
+    // Aplikasi resmi mengirim api_ver/func_ver JieLi ke semua endpoint
+    // (BaseWatchFaceProvider.buildStoreWatchFaceParams), bukan hanya new/*.
+    if (mode === 'jieli' || o.apiVer != null) {
       p.api_ver = o.apiVer != null ? o.apiVer : 0;
       p.func_ver = o.funcVer != null ? o.funcVer : 0;
     }
@@ -149,11 +152,11 @@ window.Catalog = (function () {
     });
   }
 
-  function fetchTags(mode, o) {
-    var key = ['tags', mode, o.tpls, o.fv, o.lang, o.maxSize, o.apiVer, o.funcVer].join('|');
+  function fetchTags(mode, o, premium) {
+    var key = ['tags', mode, premium ? 'p' : '', o.tpls, o.fv, o.lang, o.maxSize, o.apiVer, o.funcVer].join('|');
     var hit = cacheGet(key);
     if (hit) return Promise.resolve(hit);
-    return request(EP[mode].tags, paramsFor(mode, o, { p: 1, per_page: 50 }))
+    return request(EP[mode][premium ? 'premiumTags' : 'tags'], paramsFor(mode, o, { p: 1, per_page: 50 }))
       .then(function (json) {
         var out = { tags: normalizeTags(json), meta: json.meta || null };
         if (out.tags.length) cacheSet(key, out);
@@ -190,10 +193,17 @@ window.Catalog = (function () {
         return fetchTags(mode, opt).then(function (r) {
           if (r.meta) metaSeen = r.meta;
           if (r.tags.length) {
-            return {
+            var out = {
               mode: mode, fv: fv, tags: r.tags, meta: r.meta || metaSeen,
               fallback: fv !== o.fv
             };
+            if (!EP[mode].premiumTags) return out;
+            // Tag premium gratis di aplikasi resmi (tanpa pembelian); gagal = abaikan.
+            return fetchTags(mode, opt, true).then(function (pr) {
+              pr.tags.forEach(function (t) { t.premium = true; });
+              out.tags = out.tags.concat(pr.tags);
+              return out;
+            }, function () { return out; });
           }
           return nextFv(fi + 1);
         }, function (err) {
@@ -217,13 +227,13 @@ window.Catalog = (function () {
   function faces(o) {
     var page = o.page || 1;
     var mode = o.mode;
-    var key = ['list', mode, o.tpls, o.fv, o.lang, o.maxSize, o.apiVer, o.funcVer, o.tagId, page].join('|');
+    var key = ['list', mode, o.premium ? 'p' : '', o.tpls, o.fv, o.lang, o.maxSize, o.apiVer, o.funcVer, o.tagId, page].join('|');
     var hit = cacheGet(key);
     if (hit) return Promise.resolve(hit);
 
     if (!EP[mode] || !EP[mode].list) return Promise.reject(new Error('Mode katalog tidak dikenal: ' + mode));
 
-    return request(EP[mode].list, paramsFor(mode, o, {
+    return request(EP[mode][o.premium ? 'premiumList' : 'list'], paramsFor(mode, o, {
       tag_id: o.tagId,
       p: page,
       per_page: 20
