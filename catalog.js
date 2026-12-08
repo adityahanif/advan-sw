@@ -64,14 +64,40 @@ window.Catalog = (function () {
     catch (e) { /* quota / private mode */ }
   }
 
+  // Snapshot: respons API yang direkam snapshot.mjs (GitHub Actions), kunci = path?query terurut.
+  // Dipakai bila proxy kosong, mis. di GitHub Pages.
+  var snapshot = '';
+  var snapData = null;
+
+  function setSnapshot(url) { snapshot = url || ''; snapData = null; }
+
+  function fromSnapshot(key) {
+    if (!snapData) {
+      snapData = fetch(snapshot, { cache: 'no-cache' }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      });
+      snapData.catch(function () { snapData = null; });
+    }
+    return snapData.then(function (map) {
+      var json = map.responses[key];
+      if (!json) throw new Error('This watch is not in the offline catalog (covers: ' + map.devices.join(', ') + ').');
+      return json;
+    }, function (e) {
+      var err = new Error('Offline catalog unavailable (' + e.message + '). Set a CORS proxy in Catalog settings.');
+      err.cors = true; // jangan coba mode/fv lain
+      throw err;
+    });
+  }
+
   function request(path, params) {
     var qs = new URLSearchParams();
     Object.keys(params).forEach(function (k) {
       if (params[k] !== undefined && params[k] !== null) qs.set(k, String(params[k]));
     });
-    var url = (proxy || ORIGIN) + path + '?' + qs.toString();
+    qs.sort();
 
-    return fetch(url, {
+    var got = (!proxy && snapshot) ? fromSnapshot(path + '?' + qs) : fetch((proxy || ORIGIN) + path + '?' + qs, {
       headers: { 'Accept-Language': params.lang || 'en' },
       cache: 'no-store'
     }).then(function (res) {
@@ -79,16 +105,17 @@ window.Catalog = (function () {
       return res.text();
     }, function () {
       var e = new Error(proxy
-        ? 'Cannot reach the CORS proxy at ' + proxy +
-          '. Run "node proxy.mjs" and try again.'
+        ? 'Cannot reach the CORS proxy at ' + proxy + '. Run "node proxy.mjs" and try again.'
         : 'Catalog blocked by CORS. Run "node proxy.mjs", set the CORS proxy to ' +
           'http://localhost:8787, then click Apply.');
       e.cors = true;
       throw e;
     }).then(function (text) {
-      var json;
-      try { json = JSON.parse(text); }
+      try { return JSON.parse(text); }
       catch (e) { throw new Error('Catalog response is not JSON.'); }
+    });
+
+    return got.then(function (json) {
       if (json.code !== 0) {
         var err = new Error(json.message || ('code ' + json.code));
         err.apiCode = json.code;
@@ -325,6 +352,7 @@ window.Catalog = (function () {
 
   return {
     setProxy: setProxy,
+    setSnapshot: setSnapshot,
     getProxy: getProxy,
     clearCache: clearCache,
     open: open,

@@ -373,6 +373,19 @@ export default {
 };
 ```
 
+### 6.3 Snapshot untuk GitHub Pages (tanpa proxy)
+
+Versi online memakai `catalog-snapshot.json`. `snapshot.mjs` menjalankan
+`catalog.js` di Node dengan `fetch` perekam untuk tiap jam di `DEVICES`
+(tag biasa + premium, semua halaman face, dan detail face bila daftar tidak
+memuat `file`). Kuncinya `path?query` dengan parameter terurut, sama dengan URL
+yang dibangun `request()`. Bila kolom proxy kosong, `request()` membaca kunci itu
+dari snapshot, bukan dari API. Daftar v4 sudah memuat URL `file`, jadi SE1
+hanya butuh 38 respons (19 tag, 484 face, sekitar 300 KB).
+
+Workflow `.github/workflows/catalog-snapshot.yml` menjalankannya tiap hari dan
+meng-commit file bila berubah.
+
 ---
 
 ## 7. Jalur pemasangan face di jam

@@ -20,6 +20,10 @@
   // Tampilan bawaan per kode firmware, dari assets/config.txt aplikasi resmi
   // (3DES, entri "screens"). Jam JieLi seperti SE1 menjawab 0x84 kosong;
   // aplikasi resmi pun mengambil daftar ini dari konfigurasi, bukan dari BLE.
+  // Katalog: lokal lewat node proxy.mjs (live); online (GitHub Pages) proxy kosong,
+  // jadi catalog.js membaca catalog-snapshot.json (diperbarui GitHub Actions).
+  var LOCAL_PROXY = 'http://localhost:8787';
+  var IS_LOCAL = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var BUILTIN_BASE = 'https://qcdn.moyoung.com/';
   var BUILTIN_FACES = {
     '8NM': [ // ADVAN SE1, JieLi JL7012F6
@@ -373,6 +377,30 @@
     setHeroFace(heroSrc);
     $('faceNow').textContent = cur == null ? 'Active index not read yet'
       : 'Active index: #' + cur + (n && cur > n ? ' (downloaded face)' : '');
+    renderRecent();
+  }
+
+  // Face katalog yang pernah dipasang, disimpan di browser untuk dipasang ulang ke slot unduhan.
+  var RECENT_KEY = 'advan.recentFaces';
+  var RECENT_MAX = 6;
+
+  function recentFaces() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) { return []; }
+  }
+
+  function rememberFace(face) {
+    var entry = { id: face.id, name: face.name, preview: face.preview, file: face.file, size: face.size, fw: st.fwVersion };
+    var list = [entry].concat(recentFaces().filter(function (f) { return f.id !== face.id; })).slice(0, RECENT_MAX);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ }
+  }
+
+  function renderRecent() {
+    // Hanya face untuk firmware jam ini; face jam lain bisa beda tipe.
+    var list = recentFaces().filter(function (f) { return !f.fw || !st.fwVersion || f.fw === st.fwVersion; });
+    var grid = $('recentGrid');
+    grid.textContent = '';
+    list.forEach(function (f) { grid.appendChild(catCard(f)); });
+    $('recentBox').hidden = !list.length;
   }
 
   function setHeroFace(src) {
@@ -1262,8 +1290,8 @@
 
     try {
       var bytes = await window.Catalog.download(face, {
-        mode: st.catalog.mode,
-        fv: st.catalog.fv,
+        mode: st.catalog ? st.catalog.mode : 'v4',
+        fv: st.catalog ? st.catalog.fv : st.fwVersion,
         tpls: $('catTpls').value.trim() || st.tpls || '1',
         lang: 'en',
         apiVer: st.jieliApi,
@@ -1279,6 +1307,7 @@
       await runInstall(bytes, face.name, 'auto', face.id);
       btn.textContent = 'Installed';
       st.installPreview = face.preview || '';
+      rememberFace(face);
       renderFaces();
     } catch (e) {
       log('Face install failed: ' + e.message, 'err');
@@ -1366,7 +1395,11 @@
 
   // ---------------------------------------------------------------- init
 
-  $('catProxy').value = window.Catalog.getProxy() || 'http://localhost:8787';
+  var savedProxy = window.Catalog.getProxy();
+  if (!IS_LOCAL && /\/\/(localhost|127\.0\.0\.1)/.test(savedProxy)) savedProxy = ''; // sisa default lama, tak terjangkau dari web online
+  $('catProxy').value = savedProxy || (IS_LOCAL ? LOCAL_PROXY : '');
+  window.Catalog.setSnapshot('catalog-snapshot.json');
+  renderRecent();
   setStatus('', 'Disconnected');
   enableUI(false);
   log('Ready. Click Connect, then choose your ADVAN SW watch.', 'dim');

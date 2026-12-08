@@ -68,6 +68,7 @@
   .head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
   .head>div:first-child{display:flex;flex-direction:column;gap:4px}
   h2{font-size:16px;font-weight:500;margin:0}
+  .sub{font-size:14px;font-weight:500;margin:24px 0 4px}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .hint{font-size:13px;color:var(--muted);margin:0}
   .meta-mono,#catMeta{font:12px/16px var(--mono);color:var(--muted)}
@@ -240,6 +241,11 @@
       </div>
     </div>
     <div id="faceGrid" class="face-list"></div>
+    <div id="recentBox" hidden>
+      <h3 class="sub">Recently installed</h3>
+      <p class="hint">Installs again into the download slot (#8 on SE1), replacing the face there.</p>
+      <div id="recentGrid" class="cat-grid"></div>
+    </div>
     <details id="faceIdsBox" hidden>
       <summary>Installed faces (0xA6)</summary>
       <table>
@@ -275,7 +281,7 @@
         <label>CORS proxy <input id="catProxy" size="24" placeholder="http://localhost:8787"></label>
         <button id="btnCatApply" class="small">Apply</button>
       </div>
-      <p class="hint" style="margin-top:8px">The catalog server sends no CORS headers. Run <code>node proxy.mjs</code> and enter its address here.</p>
+      <p class="hint" style="margin-top:8px">The catalog server sends no CORS headers. Run <code>node proxy.mjs</code> and enter its address here. Leave it empty to use the offline catalog, updated daily.</p>
     </details>
   </section>
 

@@ -1,0 +1,28 @@
+name: Catalog snapshot
+
+# Rekam ulang katalog watchface tiap hari untuk versi GitHub Pages (lihat snapshot.mjs).
+on:
+  schedule:
+    - cron: '0 20 * * *' # 03.00 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node snapshot.mjs
+      - name: Commit bila berubah
+        run: |
+          git add catalog-snapshot.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Perbarui snapshot katalog"
+          git push
